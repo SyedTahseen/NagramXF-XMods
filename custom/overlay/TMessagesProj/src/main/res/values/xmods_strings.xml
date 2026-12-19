@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="XMods">X-Mods</string>
+    <string name="XModsSummary">Native custom enhancements integrated into N-Settings</string>
+    <string name="XModsReset">Reset X-Mods Settings</string>
+    <string name="XModsResetConfirm">Reset all X-Mods settings to their default values?</string>
+    <string name="XModsResetDone">X-Mods settings reset to defaults</string>
+
+    <!-- Sections -->
+    <string name="XModsSectionGeneral">Chats &amp; Interface</string>
+    <string name="XModsSectionContacts">Contacts &amp; Profiles</string>
+    <string name="XModsSectionForwarding">Delay Forward</string>
+    <string name="XModsSectionNoCalls">No Calls Blocker</string>
+    <string name="XModsSectionUserInfo">User Info Saver</string>
+    <string name="XModsSectionMediaTransformer">Media Transformer</string>
+
+    <!-- Feature 1: Add to Folder All Tabs -->
+    <string name="xmodsAddToFolderAllTabs">Add to Folder in All Tabs</string>
+    <string name="xmodsAddToFolderAllTabsDesc">Show Add to Folder in multi-select bar across all folder tabs</string>
+
+    <!-- Feature 2: Story Counter Header -->
+    <string name="xmodsStoryCounterHeader">Story Counter in Header</string>
+    <string name="xmodsStoryCounterHeaderDesc">Display active stories count in the home chat list subtitle</string>
+    <string name="XModsStoriesCount">Stories: %d</string>
+
+    <!-- Feature 3: No Calls -->
+    <string name="xmodsNoCallsBlockPrivate">Block Private Calls</string>
+    <string name="xmodsNoCallsBlockPrivateDesc">Drop incoming and outgoing private call signaling</string>
+    <string name="xmodsNoCallsBlockGroup">Block Group Video Chats</string>
+    <string name="xmodsNoCallsBlockGroupDesc">Block joining, starting, and updates for group calls</string>
+    <string name="xmodsNoCallsHideIcons">Hide Call Buttons</string>
+    <string name="xmodsNoCallsHideIconsDesc">Hide Call / Video Call icons in chats and profiles</string>
+    <string name="xmodsNoCallsAllowOutgoing">Allow Outgoing Calls</string>
+    <string name="xmodsNoCallsAllowOutgoingDesc">Still allow initiating outgoing calls even when incoming calls are blocked</string>
+    <string name="xmodsNoCallsShowBulletin">Show Blocked Call Alert</string>
+    <string name="XModsCallBlockedPrivate">Private calls are disabled in X-Mods</string>
+    <string name="XModsCallBlockedGroup">Group calls are disabled in X-Mods</string>
+
+    <!-- Feature 4: Delay Forward -->
+    <string name="xmodsDelayForwardEnabled">Enable Delay Forward</string>
+    <string name="xmodsDelayForwardEnabledDesc">Adds Delay Forward option to the message menu</string>
+    <string name="xmodsDelayForwardSeconds">Delay Between Chats (sec)</string>
+    <string name="XModsDelayForwardTitle">Delay Forward (%ds)</string>
+    <string name="XModsDelayForwardScheduled">Scheduled %1$d chat(s), 1 every %2$d sec</string>
+    <string name="XModsDelayForwardDone">Forwarded to %d chat(s)</string>
+
+    <!-- Feature 5: Contact Status -->
+    <string name="xmodsContactStatusMutual">Show Mutual Contact Status</string>
+    <string name="xmodsContactStatusMutualDesc">Show a Mutual contact status row on user profiles</string>
+    <string name="xmodsContactStatusCountry">Show Phone Country Name</string>
+    <string name="xmodsContactStatusCountryDesc">Show detected country name below phone number on profiles</string>
+    <string name="XModsMutualValue">Mutual</string>
+    <string name="XModsMutualLabel">Contact status</string>
+
+    <!-- Feature 6: Delete Own Messages -->
+    <string name="xmodsMsgsDeleterEnabled">Delete Own Messages by Type</string>
+    <string name="xmodsMsgsDeleterEnabledDesc">Adds categorized own-message deleter in chat header menu</string>
+    <string name="XModsDeleteOwnMsgs">Delete Own Messages</string>
+    <string name="XModsDeleteSelectCategory">Select messages to delete</string>
+    <string name="XModsDelCatAll">All messages</string>
+    <string name="XModsDelCatMedia">All media</string>
+    <string name="XModsDelCatVoice">Voice messages</string>
+    <string name="XModsDelCatText">Text messages</string>
+    <string name="XModsDelCatSticker">Stickers</string>
+    <string name="XModsDelCatVideoNote">Video notes (rounds)</string>
+    <string name="XModsDelCatFile">Files &amp; documents</string>
+    <string name="XModsDelCatVideoGif">Videos &amp; GIFs</string>
+    <string name="XModsDeleteConfirmTitle">Confirm deletion</string>
+    <string name="XModsDeleteConfirmMessage">Search and permanently delete all your \"%s\" in this chat?</string>
+    <string name="XModsDeleteBtnYes">Delete</string>
+    <string name="XModsDeleteBtnNoAyu">Delete (don\'t save in AyuGram)</string>
+    <string name="XModsDeleteSearching">Searching your messages...</string>
+    <string name="XModsDeleteProgress">Deleting %1$d/%2$d messages...</string>
+    <string name="XModsDeleteNoneFound">No matching own messages found</string>
+    <string name="XModsDeleteDone">Deleted %d message(s)</string>
+    <string name="XModsDeleteError">Search error: %s</string>
+
+    <!-- Feature 7: User Info Saver -->
+    <string name="xmodsUserInfoSaverEnabled">Save User Info Locally</string>
+    <string name="xmodsUserInfoSaverEnabledDesc">Preserve registration date, phone country, and name/photo change dates</string>
+    <string name="XModsUserInfoManage">User Info Backup &amp; Restore</string>
+    <string name="XModsUserInfoSavedCount">Saved User Profiles</string>
+    <string name="XModsUserInfoBackup">Create Backup File</string>
+    <string name="XModsUserInfoRestore">Restore from Backup</string>
+    <string name="XModsUserInfoClear">Clear Saved Records</string>
+    <string name="XModsUserInfoBackupSuccess">Saved backup of %d user(s)</string>
+    <string name="XModsUserInfoBackupFailed">Failed to save backup</string>
+    <string name="XModsUserInfoRestoreSuccess">Restored %1$d user(s) (%2$d total)</string>
+    <string name="XModsUserInfoRestoreFailed">Invalid or corrupted backup file</string>
+    <string name="XModsUserInfoClearConfirm">Delete all locally cached user profile metadata?</string>
+    <string name="XModsUserInfoCleared">Cleared saved user info</string>
+
+    <!-- Feature 8: Media Transformer -->
+    <string name="xmodsMediaTransformerEnabled">Enable Media Transformer</string>
+    <string name="xmodsMediaTransformerEnabledDesc">Hold Send on videos/audio to send as round video notes, voice notes, or self-destructing</string>
+    <string name="XModsMediaTransformerSettings">Media Transformer Settings</string>
+    <string name="XModsMTRoundOverlays">Round Video Appearance</string>
+    <string name="XModsMTRoundCrop">Round Video Framing</string>
+    <string name="XModsMTVoiceSection">Voice Conversion</string>
+    <string name="xmodsMTBlurEnabled">Edge Vignette Overlay</string>
+    <string name="xmodsMTPlaneEnabled">Telegram Plane Sticker</string>
+    <string name="xmodsMTTextEnabled">Watermark Overlay</string>
+    <string name="xmodsMTVoiceWaveformEnabled">Procedural Waveform Fallback</string>
+    <string name="xmodsMTVignetteColor">Vignette Color (Hex)</string>
+    <string name="xmodsMTVignetteAlpha">Vignette Opacity (%)</string>
+    <string name="xmodsMTCropH">Horizontal Crop Offset (%)</string>
+    <string name="xmodsMTCropV">Vertical Crop Offset (%)</string>
+    <string name="XModsMTSendAsRound">Send as round video</string>
+    <string name="XModsMTSendAsRoundBurn">Send as self-destructing round</string>
+    <string name="XModsMTSendAsVoice">Send as voice message</string>
+    <string name="XModsMTSendAsVoiceBurn">Send as self-destructing voice</string>
+    <string name="XModsMTPreparingRound">Preparing round video...</string>
+    <string name="XModsMTSplittingRound">Splitting video into %d round note(s)...</string>
+    <string name="XModsMTCreatingVoice">Converting audio to voice message...</string>
+    <string name="XModsMTDownloadingVoice">Downloading and converting audio...</string>
+    <string name="XModsMTVoiceError">Could not convert audio to voice</string>
+    <string name="XModsMTRoundError">Could not prepare round video</string>
+    <string name="XModsMTDownloadTimeout">Audio download timed out</string>
+</resources>

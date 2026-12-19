@@ -1,0 +1,758 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+TARGET_DIR="${1:-.}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+OVERLAY_DIR="${SCRIPT_DIR}/overlay"
+
+echo "[xmods] Applying X-Mods overlay to ${TARGET_DIR}..."
+cp -rv "${OVERLAY_DIR}/TMessagesProj" "${TARGET_DIR}/"
+
+python3 - "${TARGET_DIR}" <<'PYEOF'
+import os
+import sys
+
+root = sys.argv[1]
+
+
+def patch_file(rel_path, operations):
+    full_path = os.path.join(root, rel_path)
+    with open(full_path, "r", encoding="utf-8") as f:
+        src = f.read()
+
+    for desc, mode, anchor, replacement in operations:
+        if mode == "once":
+            if replacement in src:
+                print(f"[xmods] already applied ({rel_path}): {desc}")
+                continue
+            count = src.count(anchor)
+            if count != 1:
+                raise AssertionError(
+                    f"[xmods] Anchor count={count} (expected 1) in {rel_path} for '{desc}':\n{anchor}"
+                )
+            src = src.replace(anchor, replacement, 1)
+        elif mode == "replace_exact":
+            if replacement in src:
+                print(f"[xmods] already applied ({rel_path}): {desc}")
+                continue
+            count = src.count(anchor)
+            if count != 1:
+                raise AssertionError(
+                    f"[xmods] Anchor count={count} (expected 1) in {rel_path} for '{desc}':\n{anchor}"
+                )
+            src = src.replace(anchor, replacement, 1)
+        elif mode == "all":
+            if replacement in src and anchor not in src:
+                print(f"[xmods] already applied ({rel_path}): {desc}")
+                continue
+            count = src.count(anchor)
+            if count < 1:
+                raise AssertionError(
+                    f"[xmods] Anchor count={count} (expected >= 1) in {rel_path} for '{desc}':\n{anchor}"
+                )
+            src = src.replace(anchor, replacement)
+        else:
+            raise ValueError(f"Unknown mode: {mode}")
+
+    with open(full_path, "w", encoding="utf-8") as f:
+        f.write(src)
+    print(f"[xmods] Patched {rel_path}")
+
+
+# 1. NekoSettingsActivity.java — Add X-Mods entry row in N-Settings
+patch_file(
+    "TMessagesProj/src/main/java/tw/nekomimi/nekogram/settings/NekoSettingsActivity.java",
+    [
+        (
+            "import XModsActivity",
+            "once",
+            "import tw.nekomimi.nekogram.utils.AlertUtil;",
+            "import tw.nekomimi.nekogram.utils.AlertUtil;\nimport tw.nekomimi.nekogram.xmods.XModsActivity;",
+        ),
+        (
+            "add xModsRow field",
+            "once",
+            "    private int translatorRow;",
+            "    private int translatorRow;\n    private int xModsRow;",
+        ),
+        (
+            "register xModsRow in updateRows",
+            "once",
+            "        translatorRow = addRow();",
+            "        translatorRow = addRow();\n        xModsRow = addRow();",
+        ),
+        (
+            "handle xModsRow click",
+            "once",
+            "        } else if (position == translatorRow) {\n            presentFragment(new NekoTranslatorSettingsActivity());",
+            "        } else if (position == translatorRow) {\n            presentFragment(new NekoTranslatorSettingsActivity());\n        } else if (position == xModsRow) {\n            presentFragment(new XModsActivity());",
+        ),
+        (
+            "bind xModsRow view",
+            "once",
+            "                    } else if (position == translatorRow) {\n                        textCell.setTextAndIcon(getString(R.string.TranslatorSettings), R.drawable.ic_translate, true);",
+            "                    } else if (position == translatorRow) {\n                        textCell.setTextAndIcon(getString(R.string.TranslatorSettings), R.drawable.ic_translate, true);\n                    } else if (position == xModsRow) {\n                        textCell.setTextAndIcon(getString(R.string.XMods), R.drawable.msg_plugins, true);",
+        ),
+        (
+            "add xModsRow viewType",
+            "once",
+            "position == translatorRow || position == aboutRow)",
+            "position == translatorRow || position == xModsRow || position == aboutRow)",
+        ),
+    ],
+)
+
+# 2. SettingsHelper.java — Register X-Mods deep link + N-Settings global search indexing
+patch_file(
+    "TMessagesProj/src/main/java/tw/nekomimi/nekogram/helpers/SettingsHelper.java",
+    [
+        (
+            "import X-Mods activities",
+            "once",
+            "import tw.nekomimi.nekogram.filters.RegexFiltersSettingActivity;",
+            "import tw.nekomimi.nekogram.filters.RegexFiltersSettingActivity;\n"
+            "import tw.nekomimi.nekogram.xmods.XModsActivity;\n"
+            "import tw.nekomimi.nekogram.xmods.XModsMediaTransformerActivity;\n"
+            "import tw.nekomimi.nekogram.xmods.XModsUserInfoActivity;",
+        ),
+        (
+            "deep links for xmods",
+            "once",
+            "                case \"translator\":",
+            "                case \"xmods\":\n"
+            "                case \"x\":\n"
+            "                    fragment = nekox_fragment = new XModsActivity();\n"
+            "                    break;\n"
+            "                case \"xmods_userinfo\":\n"
+            "                    fragment = nekox_fragment = new XModsUserInfoActivity();\n"
+            "                    break;\n"
+            "                case \"xmods_mt\":\n"
+            "                    fragment = nekox_fragment = new XModsMediaTransformerActivity();\n"
+            "                    break;\n"
+            "                case \"translator\":",
+        ),
+        (
+            "add XMods pages to search array",
+            "once",
+            "                new NekoTranslatorSettingsActivity(),\n"
+            "                // 子设置页：入口行已在父页面可搜，这里只补充索引其内部选项。\n"
+            "                new GhostModeActivity(),\n"
+            "                new MainTabsCustomizeActivity(),\n"
+            "                new RegexFiltersSettingActivity(),\n"
+            "        };\n"
+            "        final int topPageCount = 7;",
+            "                new NekoTranslatorSettingsActivity(),\n"
+            "                new XModsActivity(),\n"
+            "                // 子设置页：入口行已在父页面可搜，这里只补充索引其内部选项。\n"
+            "                new GhostModeActivity(),\n"
+            "                new MainTabsCustomizeActivity(),\n"
+            "                new RegexFiltersSettingActivity(),\n"
+            "                new XModsUserInfoActivity(),\n"
+            "                new XModsMediaTransformerActivity(),\n"
+            "        };\n"
+            "        final int topPageCount = 8;",
+        ),
+    ],
+)
+
+# 3. DialogsActivity.java — Feature 1 (Add to Folder All Tabs) & Feature 2 (Story Counter Header)
+patch_file(
+    "TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java",
+    [
+        (
+            "import XModsConfig and XStoryCounterHelper",
+            "once",
+            "import tw.nekomimi.nekogram.NekoConfig;",
+            "import tw.nekomimi.nekogram.NekoConfig;\n"
+            "import tw.nekomimi.nekogram.xmods.XModsConfig;\n"
+            "import tw.nekomimi.nekogram.xmods.XStoryCounterHelper;",
+        ),
+        (
+            "Feature 1: addToFolderItem in all tabs",
+            "once",
+            "        if (addToFolderItem != null) {\n"
+            "            if (folderId == 1 || filterTabsView != null && getFilterTabsVisibilityFactor(false) > 0.5f && filterTabsView.currentTabIsDefault() && !FiltersListBottomSheet.getCanAddDialogFilters(this, selectedDialogs).isEmpty()) {",
+            "        if (addToFolderItem != null) {\n"
+            "            if (folderId == 1 || filterTabsView != null && getFilterTabsVisibilityFactor(false) > 0.5f && (filterTabsView.currentTabIsDefault() || XModsConfig.addToFolderAllTabs.Bool()) && !FiltersListBottomSheet.getCanAddDialogFilters(this, selectedDialogs).isEmpty()) {",
+        ),
+        (
+            "Feature 2: story counter on createView status init",
+            "once",
+            "                updateStatus(UserConfig.getInstance(currentAccount).getCurrentUser(), false);",
+            "                updateStatus(UserConfig.getInstance(currentAccount).getCurrentUser(), false);\n"
+            "                XStoryCounterHelper.updateActionBarSubtitle(actionBar, currentAccount, onlySelect, folderId, communityId);",
+        ),
+        (
+            "Feature 2: story counter at end of updateStatus",
+            "once",
+            "            SimpleTextView textView = actionBar.getTitleTextView();\n"
+            "            ((SelectAnimatedEmojiDialog) selectAnimatedEmojiDialog.getContentView()).setScrimDrawable(textView != null && textView.getRightDrawable() == statusDrawable ? statusDrawable : null, textView);\n"
+            "        }\n"
+            "    }",
+            "            SimpleTextView textView = actionBar.getTitleTextView();\n"
+            "            ((SelectAnimatedEmojiDialog) selectAnimatedEmojiDialog.getContentView()).setScrimDrawable(textView != null && textView.getRightDrawable() == statusDrawable ? statusDrawable : null, textView);\n"
+            "        }\n"
+            "        XStoryCounterHelper.updateActionBarSubtitle(actionBar, currentAccount, onlySelect, folderId, communityId);\n"
+            "    }",
+        ),
+        (
+            "Feature 2: story counter onResume",
+            "once",
+            "    public void onResume() {\n"
+            "        super.onResume();\n"
+            "        updateHomeDrawerAvailability();",
+            "    public void onResume() {\n"
+            "        super.onResume();\n"
+            "        XStoryCounterHelper.updateActionBarSubtitle(actionBar, currentAccount, onlySelect, folderId, communityId);\n"
+            "        updateHomeDrawerAvailability();",
+        ),
+        (
+            "Feature 2: story counter on storiesUpdated",
+            "once",
+            "        } else if (id == NotificationCenter.storiesUpdated) {\n"
+            "            updateStoriesVisibility(wasDrawn);\n"
+            "            updateVisibleRows(0);",
+            "        } else if (id == NotificationCenter.storiesUpdated) {\n"
+            "            updateStoriesVisibility(wasDrawn);\n"
+            "            updateVisibleRows(0);\n"
+            "            XStoryCounterHelper.updateActionBarSubtitle(actionBar, currentAccount, onlySelect, folderId, communityId);",
+        ),
+    ],
+)
+
+# 4. VoIPHelper.java — Feature 3 (No Calls UI start blockers)
+patch_file(
+    "TMessagesProj/src/main/java/org/telegram/ui/Components/voip/VoIPHelper.java",
+    [
+        (
+            "import XNoCallsHelper",
+            "once",
+            "import org.telegram.ui.LaunchActivity;",
+            "import org.telegram.ui.LaunchActivity;\nimport tw.nekomimi.nekogram.xmods.XNoCallsHelper;",
+        ),
+        (
+            "block private startCall",
+            "once",
+            "    public static void startCall(TLRPC.User user, boolean videoCall, boolean canVideoCall, final Activity activity, TLRPC.UserFull userFull, AccountInstance accountInstance, boolean confirmed) {",
+            "    public static void startCall(TLRPC.User user, boolean videoCall, boolean canVideoCall, final Activity activity, TLRPC.UserFull userFull, AccountInstance accountInstance, boolean confirmed) {\n"
+            "        if (XNoCallsHelper.shouldBlockOutgoingPrivateCall(activity)) {\n"
+            "            return;\n"
+            "        }",
+        ),
+        (
+            "block group startCall",
+            "once",
+            "\tpublic static void startCall(TLRPC.Chat chat, TLRPC.InputPeer peer, String hash, boolean createCall, Boolean checkJoiner, Activity activity, BaseFragment fragment, AccountInstance accountInstance) {\n\t\tif (activity == null) {",
+            "\tpublic static void startCall(TLRPC.Chat chat, TLRPC.InputPeer peer, String hash, boolean createCall, Boolean checkJoiner, Activity activity, BaseFragment fragment, AccountInstance accountInstance) {\n"
+            "\t\tif (activity == null || XNoCallsHelper.shouldBlockGroupCall(activity)) {",
+        ),
+        (
+            "block showGroupCallAlert",
+            "once",
+            "    public static void showGroupCallAlert(BaseFragment fragment, TLRPC.Chat currentChat, TLRPC.InputPeer peer, boolean recreate, AccountInstance accountInstance) {\n        if (fragment == null || fragment.getParentActivity() == null) {",
+            "    public static void showGroupCallAlert(BaseFragment fragment, TLRPC.Chat currentChat, TLRPC.InputPeer peer, boolean recreate, AccountInstance accountInstance) {\n"
+            "        if (fragment == null || fragment.getParentActivity() == null || XNoCallsHelper.shouldBlockGroupCall(fragment.getParentActivity())) {",
+        ),
+    ],
+)
+
+# 5. ConnectionsManager.java — Feature 3 (No Calls RPC cancel & response call-flag strip)
+patch_file(
+    "TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java",
+    [
+        (
+            "import XNoCallsHelper",
+            "once",
+            "import xyz.nextalone.nagram.NaConfig;",
+            "import tw.nekomimi.nekogram.xmods.XNoCallsHelper;\nimport xyz.nextalone.nagram.NaConfig;",
+        ),
+        (
+            "cancel blocked call RPCs",
+            "once",
+            "        if (hookedRequest == null) {\n"
+            "            FileLog.d(\"Plugin system cancelled request \" + requestName);\n"
+            "            return;\n"
+            "        }\n"
+            "        requestObject = hookedRequest;",
+            "        if (hookedRequest == null) {\n"
+            "            FileLog.d(\"Plugin system cancelled request \" + requestName);\n"
+            "            return;\n"
+            "        }\n"
+            "        requestObject = hookedRequest;\n"
+            "        if (XNoCallsHelper.shouldCancelRequest(requestObject)) {\n"
+            "            return;\n"
+            "        }",
+        ),
+        (
+            "strip call flags from RPC responses",
+            "once",
+            "                    PluginsHooks.PostRequestResult hookResult = PluginsController.getInstance().executePostRequestHook(requestName, currentAccount, resp, error);",
+            "                    if (error == null && resp != null) {\n"
+            "                        XNoCallsHelper.sanitizeResponse(resp);\n"
+            "                    }\n"
+            "                    PluginsHooks.PostRequestResult hookResult = PluginsController.getInstance().executePostRequestHook(requestName, currentAccount, resp, error);",
+        ),
+    ],
+)
+
+# 6. MessagesController.java — Feature 3 (No Calls updates & full info) + Feature 7 (User Info Saver)
+patch_file(
+    "TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java",
+    [
+        (
+            "import XNoCallsHelper and XUserInfoSaver",
+            "once",
+            "import tw.nekomimi.nekogram.NekoConfig;",
+            "import tw.nekomimi.nekogram.NekoConfig;\n"
+            "import tw.nekomimi.nekogram.xmods.XNoCallsHelper;\n"
+            "import tw.nekomimi.nekogram.xmods.XUserInfoSaver;",
+        ),
+        (
+            "Feature 7: savePeerSettings",
+            "once",
+            "    private void savePeerSettings(long dialogId, TLRPC.PeerSettings settings, boolean update) {\n"
+            "        if (settings == null) {\n"
+            "            return;\n"
+            "        }",
+            "    private void savePeerSettings(long dialogId, TLRPC.PeerSettings settings, boolean update) {\n"
+            "        if (settings == null) {\n"
+            "            return;\n"
+            "        }\n"
+            "        settings = XUserInfoSaver.onSavePeerSettings(dialogId, settings);",
+        ),
+        (
+            "Feature 7: getPeerSettings",
+            "once",
+            "    public TLRPC.PeerSettings getPeerSettings(long dialogId) {\n"
+            "        TLRPC.UserFull userFull = getUserFull(dialogId);\n"
+            "        if (userFull != null && userFull.settings != null) {\n"
+            "            return userFull.settings;\n"
+            "        }\n"
+            "        return userPeerSettings.get(dialogId);\n"
+            "    }",
+            "    public TLRPC.PeerSettings getPeerSettings(long dialogId) {\n"
+            "        TLRPC.UserFull userFull = getUserFull(dialogId);\n"
+            "        if (userFull != null && userFull.settings != null) {\n"
+            "            return XUserInfoSaver.onGetPeerSettings(dialogId, userFull.settings);\n"
+            "        }\n"
+            "        return XUserInfoSaver.onGetPeerSettings(dialogId, userPeerSettings.get(dialogId));\n"
+            "    }",
+        ),
+        (
+            "Feature 3: sanitize loadFullChat response",
+            "once",
+            "                TLRPC.TL_messages_chatFull res = (TLRPC.TL_messages_chatFull) response;\n"
+            "                getMessagesStorage().putUsersAndChats(res.users, res.chats, true, true);",
+            "                TLRPC.TL_messages_chatFull res = (TLRPC.TL_messages_chatFull) response;\n"
+            "                XNoCallsHelper.sanitizeResponse(res);\n"
+            "                getMessagesStorage().putUsersAndChats(res.users, res.chats, true, true);",
+        ),
+        (
+            "Feature 3: sanitize loadFullUser response",
+            "once",
+            "                TLRPC.TL_users_userFull res = (TLRPC.TL_users_userFull) response;\n"
+            "                TLRPC.UserFull userFull = res.full_user;",
+            "                TLRPC.TL_users_userFull res = (TLRPC.TL_users_userFull) response;\n"
+            "                XNoCallsHelper.sanitizeResponse(res);\n"
+            "                TLRPC.UserFull userFull = res.full_user;",
+        ),
+        (
+            "Feature 3: drop TL_updatePhoneCallSignalingData",
+            "once",
+            "            } else if (baseUpdate instanceof TL_update.TL_updatePhoneCallSignalingData) {",
+            "            } else if (baseUpdate instanceof TL_update.TL_updatePhoneCallSignalingData) {\n"
+            "                if (XNoCallsHelper.shouldDropUpdate(baseUpdate)) {\n"
+            "                    continue;\n"
+            "                }",
+        ),
+        (
+            "Feature 3: drop TL_updateGroupCallParticipants",
+            "once",
+            "                    } else if (baseUpdate instanceof TL_update.TL_updateGroupCallParticipants) {",
+            "                    } else if (baseUpdate instanceof TL_update.TL_updateGroupCallParticipants) {\n"
+            "                        if (XNoCallsHelper.shouldDropUpdate(baseUpdate)) {\n"
+            "                            continue;\n"
+            "                        }",
+        ),
+        (
+            "Feature 3: drop TL_updateGroupCall",
+            "once",
+            "                    } else if (baseUpdate instanceof TL_update.TL_updateGroupCall) {",
+            "                    } else if (baseUpdate instanceof TL_update.TL_updateGroupCall) {\n"
+            "                        if (XNoCallsHelper.shouldDropUpdate(baseUpdate)) {\n"
+            "                            continue;\n"
+            "                        }",
+        ),
+        (
+            "Feature 3: drop TL_updatePhoneCall",
+            "once",
+            "                    } else if (baseUpdate instanceof TL_update.TL_updatePhoneCall) {",
+            "                    } else if (baseUpdate instanceof TL_update.TL_updatePhoneCall) {\n"
+            "                        if (XNoCallsHelper.shouldDropUpdate(baseUpdate)) {\n"
+            "                            continue;\n"
+            "                        }",
+        ),
+    ],
+)
+
+# 7. ProfileActivity.java — Feature 3 (hide call buttons) & Feature 5 (Contact Status)
+patch_file(
+    "TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java",
+    [
+        (
+            "import XContactStatusHelper, XModsConfig, XNoCallsHelper",
+            "once",
+            "import tw.nekomimi.nekogram.NekoConfig;",
+            "import tw.nekomimi.nekogram.NekoConfig;\n"
+            "import tw.nekomimi.nekogram.xmods.XContactStatusHelper;\n"
+            "import tw.nekomimi.nekogram.xmods.XModsConfig;\n"
+            "import tw.nekomimi.nekogram.xmods.XNoCallsHelper;",
+        ),
+        (
+            "add xMutualRow field",
+            "once",
+            "    private int phoneRow;",
+            "    private int phoneRow;\n    private int xMutualRow;",
+        ),
+        (
+            "init xMutualRow in updateRowsIds",
+            "once",
+            "        phoneRow = -1;",
+            "        phoneRow = -1;\n        xMutualRow = -1;",
+        ),
+        (
+            "allocate xMutualRow after phoneRow",
+            "once",
+            "                if (!isBot && (hasPhone || !hasInfo) && !hideNumber) {\n"
+            "                    phoneRow = rowCount++;\n"
+            "                }",
+            "                if (!isBot && (hasPhone || !hasInfo) && !hideNumber) {\n"
+            "                    phoneRow = rowCount++;\n"
+            "                }\n"
+            "                if (XModsConfig.contactStatusMutual.Bool() && !isBot && !myProfile && user != null && user.mutual_contact) {\n"
+            "                    xMutualRow = rowCount++;\n"
+            "                }",
+        ),
+        (
+            "hide private call buttons in profile action bar",
+            "once",
+            "                if (userInfo != null && userInfo.phone_calls_available) {\n"
+            "                    callItemVisible = true;\n"
+            "                    videoCallItemVisible = userInfo.video_calls_available;\n"
+            "                }",
+            "                if (userInfo != null && userInfo.phone_calls_available && !XNoCallsHelper.hidePrivateCallIcons()) {\n"
+            "                    callItemVisible = true;\n"
+            "                    videoCallItemVisible = userInfo.video_calls_available;\n"
+            "                }",
+        ),
+        (
+            "hide private call buttons in phoneRow item options",
+            "once",
+            "            if (position == phoneRow) {\n"
+            "                if (userInfo != null && userInfo.phone_calls_available) {",
+            "            if (position == phoneRow) {\n"
+            "                if (userInfo != null && userInfo.phone_calls_available && !XNoCallsHelper.hidePrivateCallIcons()) {",
+        ),
+        (
+            "hide channel/supergroup voice chat menu items",
+            "once",
+            "                    if (ChatObject.canManageCalls(chat) && chatInfo.call == null) {\n"
+            "                        otherItem.addSubItem(call_item, R.drawable.msg_voicechat, chat.megagroup && !chat.gigagroup ? LocaleController.getString(R.string.StartVoipChat) : LocaleController.getString(R.string.StartVoipChannel));",
+            "                    if (ChatObject.canManageCalls(chat) && chatInfo.call == null && !XNoCallsHelper.hideGroupCallIcons()) {\n"
+            "                        otherItem.addSubItem(call_item, R.drawable.msg_voicechat, chat.megagroup && !chat.gigagroup ? LocaleController.getString(R.string.StartVoipChat) : LocaleController.getString(R.string.StartVoipChannel));",
+        ),
+        (
+            "hide ongoing channel/group voice chat icon",
+            "all",
+            "                    ChatObject.Call call = getMessagesController().getGroupCall(chatId, false);\n"
+            "                    callItemVisible = call != null;\n"
+            "                    voiceChatAction = call != null || voiceChatAction;",
+            "                    ChatObject.Call call = getMessagesController().getGroupCall(chatId, false);\n"
+            "                    callItemVisible = call != null && !XNoCallsHelper.hideGroupCallIcons();\n"
+            "                    voiceChatAction = callItemVisible || voiceChatAction;",
+        ),
+        (
+            "hide basic group voice chat menu items",
+            "once",
+            "                if (chatInfo != null) {\n"
+            "                    if (ChatObject.canManageCalls(chat) && chatInfo.call == null) {\n"
+            "                        otherItem.addSubItem(call_item, R.drawable.msg_voicechat, LocaleController.getString(R.string.StartVoipChat));\n"
+            "                        hasVoiceChatItem = true;\n"
+            "                        voiceChatAction = true;\n"
+            "                    }",
+            "                if (chatInfo != null) {\n"
+            "                    if (ChatObject.canManageCalls(chat) && chatInfo.call == null && !XNoCallsHelper.hideGroupCallIcons()) {\n"
+            "                        otherItem.addSubItem(call_item, R.drawable.msg_voicechat, LocaleController.getString(R.string.StartVoipChat));\n"
+            "                        hasVoiceChatItem = true;\n"
+            "                        voiceChatAction = true;\n"
+            "                    }",
+        ),
+        (
+            "Feature 5: phone country label + bind xMutualRow",
+            "once",
+            "                        isFragmentPhoneNumber = phoneNumber != null && phoneNumber.matches(\"888\\\\d{8}\");\n"
+            "                        detailCell.setTextAndValue(text, LocaleController.getString(isFragmentPhoneNumber ? R.string.AnonymousNumber : R.string.PhoneMobile), infoEndRow > phoneRow);",
+            "                        isFragmentPhoneNumber = phoneNumber != null && phoneNumber.matches(\"888\\\\d{8}\");\n"
+            "                        String phoneSub = LocaleController.getString(isFragmentPhoneNumber ? R.string.AnonymousNumber : R.string.PhoneMobile);\n"
+            "                        if (!isFragmentPhoneNumber && XModsConfig.contactStatusCountry.Bool() && phoneNumber != null) {\n"
+            "                            String detectedCountry = XContactStatusHelper.getCountryFromPhone(phoneNumber);\n"
+            "                            if (detectedCountry != null) {\n"
+            "                                phoneSub = detectedCountry;\n"
+            "                            }\n"
+            "                        }\n"
+            "                        detailCell.setTextAndValue(text, phoneSub, infoEndRow > phoneRow);\n"
+            "                    } else if (position == xMutualRow) {\n"
+            "                        detailCell.setTextAndValue(LocaleController.getString(R.string.XModsMutualValue), LocaleController.getString(R.string.XModsMutualLabel), infoEndRow > xMutualRow);",
+        ),
+        (
+            "include xMutualRow in VIEW_TYPE_TEXT_DETAIL",
+            "once",
+            "} else if (position == phoneRow || position == locationRow || position == numberRow || position == birthdayRow || position == restrictionReasonRow || position == idDcRow) {",
+            "} else if (position == phoneRow || position == xMutualRow || position == locationRow || position == numberRow || position == birthdayRow || position == restrictionReasonRow || position == idDcRow) {",
+        ),
+        (
+            "include xMutualRow in SparseIntArray row tracking",
+            "once",
+            "            put(++pointer, phoneRow, sparseIntArray);",
+            "            put(++pointer, phoneRow, sparseIntArray);\n"
+            "            put(++pointer, xMutualRow, sparseIntArray);",
+        ),
+    ],
+)
+
+# 8. ChatActivity.java — Feature 3 (hide call icons), Feature 4 (Delay Forward), Feature 6 (Delete Own Messages)
+patch_file(
+    "TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java",
+    [
+        (
+            "import X-Mods helpers",
+            "once",
+            "import tw.nekomimi.nekogram.NekoConfig;",
+            "import tw.nekomimi.nekogram.NekoConfig;\n"
+            "import tw.nekomimi.nekogram.xmods.XDelayForwardHelper;\n"
+            "import tw.nekomimi.nekogram.xmods.XModsConfig;\n"
+            "import tw.nekomimi.nekogram.xmods.XMsgsDeleterHelper;\n"
+            "import tw.nekomimi.nekogram.xmods.XNoCallsHelper;",
+        ),
+        (
+            "define nkheaderbtn_xmods_deleter",
+            "once",
+            "    private final static int nkheaderbtn_zibi = 2004;",
+            "    private final static int nkheaderbtn_zibi = 2004;\n    private final static int nkheaderbtn_xmods_deleter = 2099;",
+        ),
+        (
+            "Feature 3: hide private call icon and submenu in ChatActivity",
+            "all",
+            "if (userFull != null && userFull.phone_calls_available) {",
+            "if (userFull != null && userFull.phone_calls_available && !XNoCallsHelper.hidePrivateCallIcons()) {",
+        ),
+        (
+            "Feature 6: add Delete Own Messages header subitem",
+            "once",
+            "                if (NaConfig.INSTANCE.getChatMenuItemDeleteOwnMessages().Bool() && (ChatObject.isMegagroup(currentChat) || currentChat != null && !ChatObject.isChannel(currentChat))) {\n"
+            "                    headerItem.lazilyAddSubItem(nkheaderbtn_zibi, R.drawable.msg_delete, LocaleController.getString(R.string.DeleteAllFromSelf));\n"
+            "                }",
+            "                if (NaConfig.INSTANCE.getChatMenuItemDeleteOwnMessages().Bool() && (ChatObject.isMegagroup(currentChat) || currentChat != null && !ChatObject.isChannel(currentChat))) {\n"
+            "                    headerItem.lazilyAddSubItem(nkheaderbtn_zibi, R.drawable.msg_delete, LocaleController.getString(R.string.DeleteAllFromSelf));\n"
+            "                }\n"
+            "                if (XModsConfig.msgsDeleterEnabled.Bool() && (currentUser != null || ChatObject.isMegagroup(currentChat) || (currentChat != null && !ChatObject.isChannel(currentChat)))) {\n"
+            "                    headerItem.lazilyAddSubItem(nkheaderbtn_xmods_deleter, R.drawable.msg_delete, LocaleController.getString(R.string.XModsDeleteOwnMsgs));\n"
+            "                }",
+        ),
+        (
+            "Feature 6: handle Delete Own Messages click",
+            "once",
+            "        } else if (id == nkheaderbtn_zibi) {\n"
+            "            getMessageHelper().createDeleteHistoryAlert(ChatActivity.this, currentChat, forumTopic, mergeDialogId, themeDelegate);",
+            "        } else if (id == nkheaderbtn_zibi) {\n"
+            "            getMessageHelper().createDeleteHistoryAlert(ChatActivity.this, currentChat, forumTopic, mergeDialogId, themeDelegate);\n"
+            "        } else if (id == nkheaderbtn_xmods_deleter) {\n"
+            "            XMsgsDeleterHelper.showCategoryDialog(ChatActivity.this, currentAccount, dialog_id, mergeDialogId, 0);",
+        ),
+        (
+            "Feature 4: add Delay Forward to message context menu",
+            "once",
+            "                    if (!GroupedIconsView.useGroupedIcons() || allowEdit) {\n"
+            "                        items.add(LocaleController.getString(R.string.Forward));\n"
+            "                        options.add(OPTION_FORWARD);\n"
+            "                        icons.add(NaConfig.INSTANCE.getShowNoQuoteForward().Bool() ? R.drawable.msg_forward : R.drawable.msg_forward_noquote);\n"
+            "                    }",
+            "                    if (!GroupedIconsView.useGroupedIcons() || allowEdit) {\n"
+            "                        items.add(LocaleController.getString(R.string.Forward));\n"
+            "                        options.add(OPTION_FORWARD);\n"
+            "                        icons.add(NaConfig.INSTANCE.getShowNoQuoteForward().Bool() ? R.drawable.msg_forward : R.drawable.msg_forward_noquote);\n"
+            "                    }\n"
+            "                    if (XModsConfig.delayForwardEnabled.Bool()) {\n"
+            "                        items.add(LocaleController.formatString(R.string.XModsDelayForwardTitle, XModsConfig.getDelayForwardSeconds()));\n"
+            "                        options.add(XDelayForwardHelper.OPTION_DELAY_FORWARD);\n"
+            "                        icons.add(R.drawable.msg_calendar2);\n"
+            "                    }",
+        ),
+        (
+            "Feature 4: handle OPTION_DELAY_FORWARD selection",
+            "once",
+            "            case OPTION_FORWARD: {",
+            "            case XDelayForwardHelper.OPTION_DELAY_FORWARD:\n"
+            "            case OPTION_FORWARD: {\n"
+            "                if (option == XDelayForwardHelper.OPTION_DELAY_FORWARD) {\n"
+            "                    XDelayForwardHelper.markPending(this);\n"
+            "                } else {\n"
+            "                    XDelayForwardHelper.clearPending(this);\n"
+            "                }",
+        ),
+        (
+            "Feature 4: execute staggered delay forward in didSelectDialogs",
+            "once",
+            "        if (!fragment.isQuote && (dids.size() > 1 || dids.get(0).dialogId == getUserConfig().getClientUserId() || message != null || scheduleDate != 0 || !notify)) {",
+            "        if (!fragment.isQuote && XDelayForwardHelper.consumePending(this)) {\n"
+            "            if (fragment.resetDelegate) {\n"
+            "                fragment.setDelegate(null);\n"
+            "            }\n"
+            "            if (forwardingMessage != null) {\n"
+            "                forwardingMessage = null;\n"
+            "                forwardingMessageGroup = null;\n"
+            "            } else {\n"
+            "                for (int a = 1; a >= 0; a--) {\n"
+            "                    selectedMessagesCanCopyIds[a].clear();\n"
+            "                    selectedMessagesCanStarIds[a].clear();\n"
+            "                    selectedMessagesIds[a].clear();\n"
+            "                }\n"
+            "                hideActionMode();\n"
+            "                updatePinnedMessageView(true);\n"
+            "                updateVisibleRows();\n"
+            "            }\n"
+            "            messagePreviewParams = null;\n"
+            "            hideFieldPanel(false);\n"
+            "            fragment.finishFragment();\n"
+            "            XDelayForwardHelper.scheduleForward(\n"
+            "                    this, currentAccount, fmessages, dids, message,\n"
+            "                    noForwardQuote, noForwardCaption, notify,\n"
+            "                    scheduleDate, scheduleRepeatPeriod, getSendMonoForumPeerId(), getMessageChatSendParams()\n"
+            "            );\n"
+            "            return true;\n"
+            "        }\n\n"
+            "        if (!fragment.isQuote && (dids.size() > 1 || dids.get(0).dialogId == getUserConfig().getClientUserId() || message != null || scheduleDate != 0 || !notify)) {",
+        ),
+    ],
+)
+
+# 9. MediaController.java — Feature 8 (expose JNI Opus recording wrappers for audio-to-voice conversion)
+patch_file(
+    "TMessagesProj/src/main/java/org/telegram/messenger/MediaController.java",
+    [
+        (
+            "expose public xStartRecord/xWriteFrame/xStopRecord wrappers",
+            "once",
+            "    private native int startRecord(String path, int sampleRate);\n\n"
+            "    private native int writeFrame(ByteBuffer frame, int len);\n\n"
+            "    private native void stopRecord();",
+            "    private native int startRecord(String path, int sampleRate);\n\n"
+            "    private native int writeFrame(ByteBuffer frame, int len);\n\n"
+            "    private native void stopRecord();\n"
+            "    public int xStartRecord(String path, int sampleRate) { return startRecord(path, sampleRate); }\n"
+            "    public int xWriteFrame(ByteBuffer frame, int len) { return writeFrame(frame, len); }\n"
+            "    public void xStopRecord() { stopRecord(); }",
+        ),
+    ],
+)
+
+# 10. PhotoViewer.java — Feature 8 (Send as round / self-destructing round in video editor)
+patch_file(
+    "TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java",
+    [
+        (
+            "import XMediaTransformer",
+            "once",
+            "import tw.nekomimi.nekogram.NekoConfig;",
+            "import tw.nekomimi.nekogram.NekoConfig;\nimport tw.nekomimi.nekogram.xmods.XMediaTransformer;",
+        ),
+        (
+            "add PhotoViewer round video options on hold Send",
+            "once",
+            "            if (options.getItemsCount() == 0) return false;\n\n"
+            "            options.setGravity(Gravity.RIGHT).show();",
+            "            XMediaTransformer.addPhotoViewerOptions(options, isCurrentVideo);\n"
+            "            if (options.getItemsCount() == 0) return false;\n\n"
+            "            options.setGravity(Gravity.RIGHT).show();",
+        ),
+        (
+            "intercept sendPressed and expose xTriggerSend",
+            "once",
+            "            doneButtonPressed = true;\n"
+            "            if (videoEditedInfo != null) {",
+            "            if (!replace && XMediaTransformer.handlePhotoViewerSend(this, imagesArrLocals, currentIndex, videoEditedInfo, parentChatActivity, currentAccount, notify, scheduleDate, scheduleRepeatPeriod)) {\n"
+            "                doneButtonPressed = false;\n"
+            "                if (closePhotoAfterSelect) {\n"
+            "                    closePhoto(false, false);\n"
+            "                }\n"
+            "                return;\n"
+            "            }\n"
+            "            doneButtonPressed = true;\n"
+            "            if (videoEditedInfo != null) {",
+        ),
+        (
+            "add xTriggerSend helper method",
+            "once",
+            "    private boolean canUseViewerForward(MessageObject messageObject, boolean noforwards) {",
+            "    public void xTriggerSend() {\n"
+            "        sendPressed(!AyuGhostController.getInstance(UserConfig.selectedAccount).isSendWithoutSound(), 0, 0);\n"
+            "    }\n\n"
+            "    private boolean canUseViewerForward(MessageObject messageObject, boolean noforwards) {",
+        ),
+    ],
+)
+
+# 11. ChatAttachAlert.java — Feature 8 (Send as round / voice / self-destruct in attachment preview menu)
+patch_file(
+    "TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlert.java",
+    [
+        (
+            "import XMediaTransformer",
+            "once",
+            "import tw.nekomimi.nekogram.NekoConfig;",
+            "import tw.nekomimi.nekogram.NekoConfig;\nimport tw.nekomimi.nekogram.xmods.XMediaTransformer;",
+        ),
+        (
+            "populate ChatAttachAlert Send hold menu",
+            "once",
+            "            options.setupSelectors();\n"
+            "            messageSendPreview.setItemOptions(options);",
+            "            XMediaTransformer.populateAttachAlertOptions(\n"
+            "                    this, chatActivity, currentAccount, dialogId, options,\n"
+            "                    messageSendPreview, currentAttachLayout, photoLayout, photoPreviewLayout,\n"
+            "                    audioLayout, documentLayout, messageObjects, writeButton,\n"
+            "                    commentTextView, effectId, isCaptionAbove()\n"
+            "            );\n"
+            "            options.setupSelectors();\n"
+            "            messageSendPreview.setItemOptions(options);",
+        ),
+    ],
+)
+
+# 12. SendMessagesHelper.java — Feature 8 (ensure self-destruct / round flags preserved)
+patch_file(
+    "TMessagesProj/src/main/java/org/telegram/messenger/SendMessagesHelper.java",
+    [
+        (
+            "import XMediaTransformer",
+            "once",
+            "import tw.nekomimi.nekogram.NekoConfig;",
+            "import tw.nekomimi.nekogram.NekoConfig;\nimport tw.nekomimi.nekogram.xmods.XMediaTransformer;",
+        ),
+        (
+            "hook sendMessage(SendMessageParams)",
+            "once",
+            "        sendMessageParams = PluginsController.getInstance().executeSendMessageHook(currentAccount, sendMessageParams);\n"
+            "        if (sendMessageParams == null) {\n"
+            "            return;\n"
+            "        }",
+            "        sendMessageParams = PluginsController.getInstance().executeSendMessageHook(currentAccount, sendMessageParams);\n"
+            "        if (sendMessageParams == null || XMediaTransformer.onSendMessage(currentAccount, sendMessageParams)) {\n"
+            "            return;\n"
+            "        }",
+        ),
+    ],
+)
+
+print("[xmods] All X-Mods source patches applied cleanly.")
+PYEOF
