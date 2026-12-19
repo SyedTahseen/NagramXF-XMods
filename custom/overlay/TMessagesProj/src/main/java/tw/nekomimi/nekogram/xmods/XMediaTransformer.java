@@ -92,7 +92,7 @@ public class XMediaTransformer {
 
     public static boolean handlePhotoViewerSend(
             PhotoViewer viewer,
-            ArrayList<Object> imagesArrLocals,
+            java.util.List<?> imagesArrLocals,
             int currentIndex,
             VideoEditedInfo videoEditedInfo,
             ChatActivity parentChatActivity,
@@ -404,7 +404,7 @@ public class XMediaTransformer {
                 final int chunkCount = (int) Math.max(1, Math.ceil((double) totalMs / ROUND_CHUNK_MS));
                 if (chunkCount > 1) {
                     AndroidUtilities.runOnUIThread(() -> {
-                        if (!fragment.isFinishing()) {
+                        if (fragment.getParentActivity() != null && !fragment.getParentActivity().isFinishing()) {
                             BulletinFactory.of(fragment).createSimpleBulletin(
                                     R.raw.info,
                                     LocaleController.formatString(R.string.XModsMTSplittingRound, chunkCount)
@@ -799,7 +799,7 @@ public class XMediaTransformer {
                         null,
                         false
                 );
-                params.effectId = effectId;
+                params.effect_id = effectId;
                 SendMessagesHelper.getInstance(currentAccount).sendMessage(params);
             });
         });
@@ -1036,7 +1036,7 @@ public class XMediaTransformer {
 
     private static void showError(BaseFragment fragment, int msgRes) {
         AndroidUtilities.runOnUIThread(() -> {
-            if (fragment != null && !fragment.isFinishing()) {
+            if (fragment != null && fragment.getParentActivity() != null && !fragment.getParentActivity().isFinishing()) {
                 BulletinFactory.of(fragment).createErrorBulletin(LocaleController.getString(msgRes)).show();
             }
         });

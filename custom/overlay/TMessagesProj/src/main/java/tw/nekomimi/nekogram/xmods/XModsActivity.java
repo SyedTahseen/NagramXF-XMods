@@ -144,7 +144,7 @@ public class XModsActivity extends BaseNekoXSettingsActivity {
         Context context = getParentActivity();
         if (context == null) return;
 
-        AlertDialog.Builder builder = new AlertDialog.Builder(context, resourcesProvider);
+        AlertDialog.Builder builder = new AlertDialog.Builder(context, resourceProvider);
         builder.setTitle(getString(R.string.xmodsDelayForwardSeconds));
 
         LinearLayout linearLayout = new LinearLayout(context);
@@ -152,15 +152,15 @@ public class XModsActivity extends BaseNekoXSettingsActivity {
 
         EditTextBoldCursor editText = new EditTextBoldCursor(context);
         editText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
-        editText.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
-        editText.setHintTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteHintText, resourcesProvider));
-        editText.setHandlesColor(Theme.getColor(Theme.key_chat_TextSelectionCursor, resourcesProvider));
+        editText.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourceProvider));
+        editText.setHintTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteHintText, resourceProvider));
+        editText.setHandlesColor(Theme.getColor(Theme.key_chat_TextSelectionCursor, resourceProvider));
         editText.setInputType(InputType.TYPE_CLASS_NUMBER);
         editText.setBackground(null);
         editText.setLineColors(
-                Theme.getColor(Theme.key_windowBackgroundWhiteInputField, resourcesProvider),
-                Theme.getColor(Theme.key_windowBackgroundWhiteInputFieldActivated, resourcesProvider),
-                Theme.getColor(Theme.key_text_RedRegular, resourcesProvider)
+                Theme.getColor(Theme.key_windowBackgroundWhiteInputField, resourceProvider),
+                Theme.getColor(Theme.key_windowBackgroundWhiteInputFieldActivated, resourceProvider),
+                Theme.getColor(Theme.key_text_RedRegular, resourceProvider)
         );
         editText.setPadding(0, 0, 0, dp(6));
         editText.setText(String.valueOf(XModsConfig.getDelayForwardSeconds()));
@@ -200,7 +200,7 @@ public class XModsActivity extends BaseNekoXSettingsActivity {
     private void confirmReset() {
         Context context = getParentActivity();
         if (context == null) return;
-        AlertDialog.Builder builder = new AlertDialog.Builder(context, resourcesProvider);
+        AlertDialog.Builder builder = new AlertDialog.Builder(context, resourceProvider);
         builder.setTitle(getString(R.string.XModsReset));
         builder.setMessage(getString(R.string.XModsResetConfirm));
         builder.setPositiveButton(getString(R.string.OK), (d, w) -> {
@@ -224,9 +224,9 @@ public class XModsActivity extends BaseNekoXSettingsActivity {
             AbstractConfigCell cell = cellGroup.rows.get(position);
             if (holder.itemView instanceof TextSettingsCell tsc) {
                 if (cell == resetRow) {
-                    tsc.setTextColor(Theme.getColor(Theme.key_text_RedRegular, resourcesProvider));
+                    tsc.setTextColor(Theme.getColor(Theme.key_text_RedRegular, resourceProvider));
                 } else {
-                    tsc.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
+                    tsc.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourceProvider));
                     if (cell == delayForwardSecondsRow) {
                         tsc.setTextAndValue(
                                 getString(R.string.xmodsDelayForwardSeconds),

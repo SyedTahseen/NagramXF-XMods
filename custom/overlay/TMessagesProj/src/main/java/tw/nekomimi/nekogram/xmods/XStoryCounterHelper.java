@@ -20,7 +20,7 @@ public class XStoryCounterHelper {
             int currentAccount,
             boolean onlySelect,
             int folderId,
-            int communityId
+            long communityId
     ) {
         if (actionBar == null || onlySelect || folderId != 0 || communityId != 0) {
             return;

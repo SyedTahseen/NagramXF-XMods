@@ -149,7 +149,7 @@ public class XModsUserInfoActivity extends BaseNekoXSettingsActivity {
     private void confirmClear() {
         Context context = getParentActivity();
         if (context == null) return;
-        AlertDialog.Builder builder = new AlertDialog.Builder(context, resourcesProvider);
+        AlertDialog.Builder builder = new AlertDialog.Builder(context, resourceProvider);
         builder.setTitle(getString(R.string.XModsUserInfoClear));
         builder.setMessage(getString(R.string.XModsUserInfoClearConfirm));
         builder.setPositiveButton(getString(R.string.OK), (d, w) -> {
@@ -232,9 +232,9 @@ public class XModsUserInfoActivity extends BaseNekoXSettingsActivity {
             AbstractConfigCell cell = cellGroup.rows.get(position);
             if (holder.itemView instanceof TextSettingsCell tsc) {
                 if (cell == clearRow) {
-                    tsc.setTextColor(Theme.getColor(Theme.key_text_RedRegular, resourcesProvider));
+                    tsc.setTextColor(Theme.getColor(Theme.key_text_RedRegular, resourceProvider));
                 } else {
-                    tsc.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
+                    tsc.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourceProvider));
                     if (cell == countRow) {
                         tsc.setTextAndValue(
                                 getString(R.string.XModsUserInfoSavedCount),

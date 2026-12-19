@@ -158,7 +158,7 @@ public class XMsgsDeleterHelper {
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
             if (error != null) {
                 AndroidUtilities.runOnUIThread(() -> {
-                    if (!fragment.isFinishing()) {
+                    if (fragment.getParentActivity() != null && !fragment.getParentActivity().isFinishing()) {
                         BulletinFactory.of(fragment).createErrorBulletin(
                                 LocaleController.formatString(R.string.XModsDeleteError, error.text)
                         ).show();
@@ -223,7 +223,7 @@ public class XMsgsDeleterHelper {
                     }
                     mc.deleteMessages(chunk, null, null, dialogId, replyMessageId, true, 0);
                 }
-                if (!fragment.isFinishing()) {
+                if (fragment.getParentActivity() != null && !fragment.getParentActivity().isFinishing()) {
                     BulletinFactory.of(fragment).createSimpleBulletin(
                             R.raw.ic_delete,
                             LocaleController.formatString(R.string.XModsDeleteDone, total)
@@ -232,7 +232,7 @@ public class XMsgsDeleterHelper {
             });
         } else if (mergeDialogId == 0) {
             AndroidUtilities.runOnUIThread(() -> {
-                if (!fragment.isFinishing()) {
+                if (fragment.getParentActivity() != null && !fragment.getParentActivity().isFinishing()) {
                     BulletinFactory.of(fragment).createSimpleBulletin(
                             R.raw.info,
                             LocaleController.getString(R.string.XModsDeleteNoneFound)

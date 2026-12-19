@@ -132,7 +132,7 @@ public class XDelayForwardHelper {
                         helper.sendMessage(p);
                     }
 
-                    if (index == total - 1 && !chatActivity.isFinishing()) {
+                    if (index == total - 1 && chatActivity.getParentActivity() != null && !chatActivity.getParentActivity().isFinishing()) {
                         BulletinFactory.of(chatActivity).createSimpleBulletin(
                                 R.raw.forward,
                                 LocaleController.formatString(R.string.XModsDelayForwardDone, total)
