@@ -148,6 +148,7 @@ jobs:
             echo "ALIAS_NAME=${ALIAS_NAME_SECRET}" >> local.properties
             echo "ALIAS_PASS=${ALIAS_PASS_SECRET}" >> local.properties
           else
+            rm -f TMessagesProj/release.keystore
             FALLBACK_PASS="xmods_release_pass"
             FALLBACK_ALIAS="xmods"
             keytool -genkeypair -v \

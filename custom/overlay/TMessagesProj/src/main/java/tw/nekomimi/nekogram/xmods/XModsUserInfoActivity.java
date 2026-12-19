@@ -230,14 +230,19 @@ public class XModsUserInfoActivity extends BaseNekoXSettingsActivity {
         @Override
         protected void onBindDefaultViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
             AbstractConfigCell cell = cellGroup.rows.get(position);
-            if (cell == countRow && holder.itemView instanceof TextSettingsCell tsc) {
-                tsc.setTextAndValue(
-                        getString(R.string.XModsUserInfoSavedCount),
-                        String.valueOf(XUserInfoSaver.getSavedCount()),
-                        cellGroup.needSetDivider(cell)
-                );
-            } else if (cell == clearRow && holder.itemView instanceof TextSettingsCell tsc) {
-                tsc.setTextColor(Theme.getColor(Theme.key_text_RedRegular, resourcesProvider));
+            if (holder.itemView instanceof TextSettingsCell tsc) {
+                if (cell == clearRow) {
+                    tsc.setTextColor(Theme.getColor(Theme.key_text_RedRegular, resourcesProvider));
+                } else {
+                    tsc.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
+                    if (cell == countRow) {
+                        tsc.setTextAndValue(
+                                getString(R.string.XModsUserInfoSavedCount),
+                                String.valueOf(XUserInfoSaver.getSavedCount()),
+                                cellGroup.needSetDivider(cell)
+                        );
+                    }
+                }
             }
         }
     }

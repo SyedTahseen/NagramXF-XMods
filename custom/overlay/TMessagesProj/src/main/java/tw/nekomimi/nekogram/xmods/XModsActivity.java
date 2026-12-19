@@ -222,14 +222,19 @@ public class XModsActivity extends BaseNekoXSettingsActivity {
         @Override
         protected void onBindDefaultViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
             AbstractConfigCell cell = cellGroup.rows.get(position);
-            if (cell == delayForwardSecondsRow && holder.itemView instanceof TextSettingsCell tsc) {
-                tsc.setTextAndValue(
-                        getString(R.string.xmodsDelayForwardSeconds),
-                        XModsConfig.getDelayForwardSeconds() + "s",
-                        cellGroup.needSetDivider(cell)
-                );
-            } else if (cell == resetRow && holder.itemView instanceof TextSettingsCell tsc) {
-                tsc.setTextColor(Theme.getColor(Theme.key_text_RedRegular, resourcesProvider));
+            if (holder.itemView instanceof TextSettingsCell tsc) {
+                if (cell == resetRow) {
+                    tsc.setTextColor(Theme.getColor(Theme.key_text_RedRegular, resourcesProvider));
+                } else {
+                    tsc.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
+                    if (cell == delayForwardSecondsRow) {
+                        tsc.setTextAndValue(
+                                getString(R.string.xmodsDelayForwardSeconds),
+                                XModsConfig.getDelayForwardSeconds() + "s",
+                                cellGroup.needSetDivider(cell)
+                        );
+                    }
+                }
             }
         }
     }
