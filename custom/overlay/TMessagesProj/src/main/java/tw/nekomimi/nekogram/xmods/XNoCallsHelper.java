@@ -8,6 +8,7 @@ import org.telegram.messenger.R;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_phone;
+import org.telegram.tgnet.tl.TL_update;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.LaunchActivity;
@@ -103,16 +104,18 @@ public class XNoCallsHelper {
             return false;
         }
         if (XModsConfig.noCallsBlockPrivate.Bool()) {
-            if (update instanceof TLRPC.TL_updatePhoneCall
-                    || update instanceof TLRPC.TL_updatePhoneCallSignalingData) {
+            if (update instanceof TL_update.TL_updatePhoneCall
+                    || update instanceof TL_update.TL_updatePhoneCallSignalingData) {
                 return true;
             }
         }
         if (XModsConfig.noCallsBlockGroup.Bool()) {
-            if (update instanceof TLRPC.TL_updateGroupCall
-                    || update instanceof TLRPC.TL_updateGroupCallConnection
-                    || update instanceof TLRPC.TL_updateGroupCallParticipants
-                    || update instanceof TLRPC.TL_updateGroupCallChainBlocks) {
+            if (update instanceof TL_update.TL_updateGroupCall
+                    || update instanceof TL_update.TL_updateGroupCallConnection
+                    || update instanceof TL_update.TL_updateGroupCallParticipants
+                    || update instanceof TL_update.TL_updateGroupCallChainBlocks
+                    || update instanceof TL_update.TL_updateGroupCallMessage
+                    || update instanceof TL_update.TL_updateGroupCallEncryptedMessage) {
                 return true;
             }
         }
