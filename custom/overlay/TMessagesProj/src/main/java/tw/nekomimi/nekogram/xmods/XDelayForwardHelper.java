@@ -10,6 +10,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.R;
+import org.telegram.messenger.SendMessageChatArguments;
 import org.telegram.messenger.SendMessagesHelper;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ChatActivity;
@@ -59,7 +60,7 @@ public class XDelayForwardHelper {
             int scheduleDate,
             int scheduleRepeatPeriod,
             long monoForumPeerId,
-            SendMessagesHelper.SendMessageChatArguments sendChatArgs
+            SendMessageChatArguments sendChatArgs
     ) {
         if (chatActivity == null || messages == null || messages.isEmpty() || dids == null || dids.isEmpty()) {
             return;
