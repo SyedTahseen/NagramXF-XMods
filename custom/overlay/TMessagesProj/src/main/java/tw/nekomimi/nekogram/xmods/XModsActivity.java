@@ -128,7 +128,7 @@ public class XModsActivity extends BaseNekoXSettingsActivity {
 
     @Override
     public int getDrawable() {
-        return R.drawable.msg_plugins;
+        return R.drawable.baseline_tune_24;
     }
 
     @Override

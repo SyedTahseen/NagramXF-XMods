@@ -8,11 +8,65 @@ OVERLAY_DIR="${SCRIPT_DIR}/overlay"
 echo "[xmods] Applying X-Mods overlay to ${TARGET_DIR}..."
 cp -rv "${OVERLAY_DIR}/TMessagesProj" "${TARGET_DIR}/"
 
-python3 - "${TARGET_DIR}" <<'PYEOF'
+python3 - "${TARGET_DIR}" "${SCRIPT_DIR}" <<'PYEOF'
 import os
+import re
 import sys
+import xml.etree.ElementTree as ET
 
 root = sys.argv[1]
+script_dir = sys.argv[2]
+
+# 0. Inject X-Mods strings into strings_naxf.xml (required by TelegramStringsTask,
+#    which only includes strings.xml, strings_na.xml, strings_nax.xml, strings_naxf.xml, strings_neko.xml).
+old_xmods_xml = os.path.join(root, "TMessagesProj/src/main/res/values/xmods_strings.xml")
+if os.path.exists(old_xmods_xml):
+    os.remove(old_xmods_xml)
+    print("[xmods] Removed standalone xmods_strings.xml")
+
+src_xmods_xml = os.path.join(script_dir, "xmods_strings.xml")
+with open(src_xmods_xml, "r", encoding="utf-8") as f:
+    xmods_xml_text = f.read()
+
+# Validate source XML
+xmods_entries = [line.rstrip() for line in xmods_xml_text.splitlines() if "<string " in line]
+if not xmods_entries:
+    raise AssertionError("[xmods] No <string> entries found in xmods_strings.xml")
+
+start_marker = "    <!-- X-MODS STRINGS START -->"
+end_marker = "    <!-- X-MODS STRINGS END -->"
+block = start_marker + "\n" + "\n".join(xmods_entries) + "\n" + end_marker
+
+naxf_path = os.path.join(root, "TMessagesProj/src/main/res/values/strings_naxf.xml")
+with open(naxf_path, "r", encoding="utf-8") as f:
+    naxf_src = f.read()
+
+pattern = re.compile(
+    re.escape(start_marker) + r".*?" + re.escape(end_marker),
+    re.DOTALL,
+)
+if pattern.search(naxf_src):
+    naxf_src = pattern.sub(block, naxf_src, count=1)
+else:
+    if "</resources>" not in naxf_src:
+        raise AssertionError("[xmods] Missing </resources> in strings_naxf.xml")
+    naxf_src = naxf_src.replace("</resources>", block + "\n</resources>", 1)
+
+with open(naxf_path, "w", encoding="utf-8") as f:
+    f.write(naxf_src)
+
+# Validate merged XML and verify no duplicate string names
+merged_root = ET.parse(naxf_path).getroot()
+seen = set()
+dups = []
+for el in merged_root.findall("string"):
+    nm = el.attrib.get("name", "")
+    if nm in seen:
+        dups.append(nm)
+    seen.add(nm)
+if dups:
+    raise AssertionError(f"[xmods] Duplicate string names in strings_naxf.xml: {dups}")
+print(f"[xmods] Injected {len(xmods_entries)} strings into strings_naxf.xml")
 
 
 def patch_file(rel_path, operations):
@@ -91,7 +145,7 @@ patch_file(
             "bind xModsRow view",
             "once",
             "                    } else if (position == translatorRow) {\n                        textCell.setTextAndIcon(getString(R.string.TranslatorSettings), R.drawable.ic_translate, true);",
-            "                    } else if (position == translatorRow) {\n                        textCell.setTextAndIcon(getString(R.string.TranslatorSettings), R.drawable.ic_translate, true);\n                    } else if (position == xModsRow) {\n                        textCell.setTextAndIcon(getString(R.string.XMods), R.drawable.msg_plugins, true);",
+            "                    } else if (position == translatorRow) {\n                        textCell.setTextAndIcon(getString(R.string.TranslatorSettings), R.drawable.ic_translate, true);\n                    } else if (position == xModsRow) {\n                        textCell.setTextAndIcon(getString(R.string.XMods), R.drawable.baseline_tune_24, true);",
         ),
         (
             "add xModsRow viewType",
