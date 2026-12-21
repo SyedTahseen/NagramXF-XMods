@@ -257,8 +257,20 @@ patch_file(
             "        updateHomeDrawerAvailability();",
             "    public void onResume() {\n"
             "        super.onResume();\n"
+            "        if (dialogStoriesCell != null) {\n"
+            "            dialogStoriesCell.setMenuItemsOffset((isArchive() || useHomeDrawer()) ? dp(68) : dpf2(16.66f));\n"
+            "            if (dialogStoriesCellVisible) {\n"
+            "                dialogStoriesCell.updateItems(false, true);\n"
+            "            }\n"
+            "        }\n"
             "        XStoryCounterHelper.updateActionBarSubtitle(actionBar, currentAccount, onlySelect, folderId, communityId);\n"
             "        updateHomeDrawerAvailability();",
+        ),
+        (
+            "Feature 2: offset story avatars when home drawer is enabled",
+            "once",
+            "        dialogStoriesCell.setMenuItemsOffset(isArchive() ? dp(68) : dpf2(16.66f));",
+            "        dialogStoriesCell.setMenuItemsOffset((isArchive() || useHomeDrawer()) ? dp(68) : dpf2(16.66f));",
         ),
         (
             "Feature 2: story counter on storiesUpdated",
@@ -804,6 +816,35 @@ patch_file(
             "        if (sendMessageParams == null || XMediaTransformer.onSendMessage(currentAccount, sendMessageParams)) {\n"
             "            return;\n"
             "        }",
+        ),
+    ],
+)
+
+# 13. DialogStoriesCell.java — Feature 2b (Classic Stories Header: 'N Stories' / 'My Story' instead of app logo)
+patch_file(
+    "TMessagesProj/src/main/java/org/telegram/ui/Stories/DialogStoriesCell.java",
+    [
+        (
+            "import XModsConfig",
+            "once",
+            "import tw.nekomimi.nekogram.NekoConfig;",
+            "import tw.nekomimi.nekogram.NekoConfig;\nimport tw.nekomimi.nekogram.xmods.XModsConfig;",
+        ),
+        (
+            "show classic MyStory title when classicStoriesHeader is enabled",
+            "once",
+            "                currentTitle = menuItemsOffset < dp(50) ? null :\n"
+            "                    LocaleController.getString(R.string.MyStory);",
+            "                currentTitle = (menuItemsOffset < dp(50) && !XModsConfig.classicStoriesHeader.Bool()) ? null :\n"
+            "                    LocaleController.getString(R.string.MyStory);",
+        ),
+        (
+            "show classic Stories count title when classicStoriesHeader is enabled",
+            "once",
+            "            currentTitle = menuItemsOffset < dp(50) ? null :\n"
+            "                LocaleController.formatPluralString(\"Stories\", totalCount);",
+            "            currentTitle = (menuItemsOffset < dp(50) && !XModsConfig.classicStoriesHeader.Bool()) ? null :\n"
+            "                LocaleController.formatPluralString(\"Stories\", totalCount);",
         ),
     ],
 )

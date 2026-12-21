@@ -26,7 +26,7 @@ public class XStoryCounterHelper {
             return;
         }
         try {
-            if (!XModsConfig.storyCounterHeader.Bool()) {
+            if (!XModsConfig.storyCounterHeader.Bool() || XModsConfig.classicStoriesHeader.Bool()) {
                 if (Boolean.TRUE.equals(SET_BY_XMODS.get(actionBar))) {
                     actionBar.setSubtitle(null);
                     SET_BY_XMODS.remove(actionBar);

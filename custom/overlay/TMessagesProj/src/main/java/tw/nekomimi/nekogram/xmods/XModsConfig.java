@@ -54,8 +54,9 @@ public class XModsConfig {
     // 1. Add to Folder in All Tabs
     public static final XConfigItem addToFolderAllTabs = add("xmodsAddToFolderAllTabs", configTypeBool, true);
 
-    // 2. Story Counter Header
+    // 2. Story Counter & Classic Stories Header
     public static final XConfigItem storyCounterHeader = add("xmodsStoryCounterHeader", configTypeBool, true);
+    public static final XConfigItem classicStoriesHeader = add("xmodsClassicStoriesHeader", configTypeBool, true);
 
     // 3. No Calls
     public static final XConfigItem noCallsBlockPrivate = add("xmodsNoCallsBlockPrivate", configTypeBool, false);

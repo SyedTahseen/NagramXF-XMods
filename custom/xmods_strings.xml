@@ -18,9 +18,11 @@
     <string name="xmodsAddToFolderAllTabs">Add to Folder in All Tabs</string>
     <string name="xmodsAddToFolderAllTabsDesc">Show Add to Folder in multi-select bar across all folder tabs</string>
 
-    <!-- Feature 2: Story Counter Header -->
+    <!-- Feature 2: Story Counter & Classic Stories Header -->
+    <string name="xmodsClassicStoriesHeader">Classic Stories Header</string>
+    <string name="xmodsClassicStoriesHeaderDesc">Show total stories count next to avatars instead of app name (older style)</string>
     <string name="xmodsStoryCounterHeader">Story Counter in Header</string>
-    <string name="xmodsStoryCounterHeaderDesc">Display active stories count in the home chat list subtitle</string>
+    <string name="xmodsStoryCounterHeaderDesc">Display active stories count in the home chat list subtitle (when Classic is off)</string>
     <string name="XModsStoriesCount">Stories: %d</string>
 
     <!-- Feature 3: No Calls -->
