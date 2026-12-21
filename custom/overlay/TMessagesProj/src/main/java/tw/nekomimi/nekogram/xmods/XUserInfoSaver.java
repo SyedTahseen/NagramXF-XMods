@@ -46,6 +46,9 @@ public class XUserInfoSaver {
             JSONObject root = decodeJson(raw);
             if (root != null) {
                 loadIntoMap(root, cache);
+                if (sanitizeMap(cache)) {
+                    saveLocked();
+                }
             }
         } catch (Exception e) {
             FileLog.e(e);
@@ -106,7 +109,7 @@ public class XUserInfoSaver {
         if (!XModsConfig.userInfoSaverEnabled.Bool()) {
             return current;
         }
-        if (current != null && !TextUtils.isEmpty(current.phone_country)) {
+        if (current != null && !isInvalidString(current.phone_country)) {
             return current;
         }
         synchronized (LOCK) {
@@ -115,7 +118,9 @@ public class XUserInfoSaver {
             if (saved == null) {
                 return current;
             }
+            sanitizeObject(saved);
             if (current != null) {
+                sanitizePeerSettings(current);
                 applyPreciousFields(current, saved);
                 return current;
             }
@@ -172,8 +177,10 @@ public class XUserInfoSaver {
                 String key = keys.next();
                 JSONObject obj = root.optJSONObject(key);
                 if (obj != null) {
+                    sanitizeObject(obj);
                     JSONObject existing = cache.get(key);
                     if (existing != null) {
+                        sanitizeObject(existing);
                         mergePreciousString(obj, existing, "registration_month");
                         mergePreciousString(obj, existing, "phone_country");
                         mergePreciousInt(obj, existing, "name_change_date");
@@ -188,15 +195,78 @@ public class XUserInfoSaver {
         }
     }
 
+    private static boolean isInvalidString(String value) {
+        return TextUtils.isEmpty(value) || "null".equalsIgnoreCase(value.trim());
+    }
+
+    private static String optNullableString(JSONObject obj, String key) {
+        if (obj == null || !obj.has(key) || obj.isNull(key)) {
+            return null;
+        }
+        String val = obj.optString(key, null);
+        return isInvalidString(val) ? null : val;
+    }
+
+    private static final String[] NULLABLE_STRING_KEYS = new String[]{
+            "request_chat_title",
+            "business_bot_manage_url",
+            "registration_month",
+            "phone_country"
+    };
+
+    private static boolean sanitizeObject(JSONObject obj) {
+        if (obj == null) {
+            return false;
+        }
+        boolean changed = false;
+        for (String key : NULLABLE_STRING_KEYS) {
+            if (obj.has(key) && optNullableString(obj, key) == null) {
+                obj.remove(key);
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    private static boolean sanitizeMap(Map<String, JSONObject> map) {
+        boolean changed = false;
+        for (JSONObject obj : map.values()) {
+            if (sanitizeObject(obj)) {
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    private static void sanitizePeerSettings(TLRPC.PeerSettings target) {
+        if (target == null) {
+            return;
+        }
+        if (isInvalidString(target.registration_month)) {
+            target.registration_month = null;
+        }
+        if (isInvalidString(target.phone_country)) {
+            target.phone_country = null;
+        }
+        if (isInvalidString(target.request_chat_title)) {
+            target.request_chat_title = null;
+        }
+        if (isInvalidString(target.business_bot_manage_url)) {
+            target.business_bot_manage_url = null;
+        }
+    }
+
     private static void mergePreciousString(JSONObject target, JSONObject fallback, String key) {
-        String val = target.optString(key, "");
-        if (TextUtils.isEmpty(val)) {
-            String old = fallback.optString(key, "");
-            if (!TextUtils.isEmpty(old)) {
+        String val = optNullableString(target, key);
+        if (val == null) {
+            String old = optNullableString(fallback, key);
+            if (old != null) {
                 try {
                     target.put(key, old);
                 } catch (Exception ignored) {
                 }
+            } else if (target.has(key)) {
+                target.remove(key);
             }
         }
     }
@@ -217,13 +287,14 @@ public class XUserInfoSaver {
         if (target == null || src == null) {
             return;
         }
-        if (TextUtils.isEmpty(target.registration_month)) {
-            String v = src.optString("registration_month", null);
-            if (!TextUtils.isEmpty(v)) target.registration_month = v;
+        sanitizePeerSettings(target);
+        if (target.registration_month == null) {
+            String v = optNullableString(src, "registration_month");
+            if (v != null) target.registration_month = v;
         }
-        if (TextUtils.isEmpty(target.phone_country)) {
-            String v = src.optString("phone_country", null);
-            if (!TextUtils.isEmpty(v)) target.phone_country = v;
+        if (target.phone_country == null) {
+            String v = optNullableString(src, "phone_country");
+            if (v != null) target.phone_country = v;
         }
         if (target.name_change_date == 0) {
             target.name_change_date = src.optInt("name_change_date", 0);
@@ -283,15 +354,15 @@ public class XUserInfoSaver {
         s.invite_members = o.optBoolean("invite_members", false);
         s.request_chat_broadcast = o.optBoolean("request_chat_broadcast", false);
         s.geo_distance = o.optInt("geo_distance", 0);
-        s.request_chat_title = o.optString("request_chat_title", null);
+        s.request_chat_title = optNullableString(o, "request_chat_title");
         s.request_chat_date = o.optInt("request_chat_date", 0);
         s.business_bot_paused = o.optBoolean("business_bot_paused", false);
         s.business_bot_can_reply = o.optBoolean("business_bot_can_reply", false);
         s.business_bot_id = o.optLong("business_bot_id", 0);
-        s.business_bot_manage_url = o.optString("business_bot_manage_url", null);
+        s.business_bot_manage_url = optNullableString(o, "business_bot_manage_url");
         s.charge_paid_message_stars = o.optLong("charge_paid_message_stars", 0);
-        s.registration_month = o.optString("registration_month", null);
-        s.phone_country = o.optString("phone_country", null);
+        s.registration_month = optNullableString(o, "registration_month");
+        s.phone_country = optNullableString(o, "phone_country");
         s.name_change_date = o.optInt("name_change_date", 0);
         s.photo_change_date = o.optInt("photo_change_date", 0);
         s.bot_inviter_id = o.optLong("bot_inviter_id", 0);

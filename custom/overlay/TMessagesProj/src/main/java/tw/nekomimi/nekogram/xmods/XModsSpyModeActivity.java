@@ -1,0 +1,259 @@
+package tw.nekomimi.nekogram.xmods;
+
+import static org.telegram.messenger.LocaleController.getString;
+
+import android.annotation.SuppressLint;
+import android.content.Context;
+import android.view.View;
+
+import androidx.annotation.NonNull;
+import androidx.recyclerview.widget.RecyclerView;
+
+import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.R;
+import org.telegram.ui.ActionBar.AlertDialog;
+import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Cells.TextSettingsCell;
+import org.telegram.ui.Components.BulletinFactory;
+import org.telegram.ui.Components.RecyclerListView;
+
+import tw.nekomimi.nekogram.config.CellGroup;
+import tw.nekomimi.nekogram.config.cell.AbstractConfigCell;
+import tw.nekomimi.nekogram.config.cell.ConfigCellDivider;
+import tw.nekomimi.nekogram.config.cell.ConfigCellHeader;
+import tw.nekomimi.nekogram.config.cell.ConfigCellText;
+import tw.nekomimi.nekogram.config.cell.ConfigCellTextCheck;
+import tw.nekomimi.nekogram.settings.BaseNekoXSettingsActivity;
+
+@SuppressLint("NotifyDataSetChanged")
+public class XModsSpyModeActivity extends BaseNekoXSettingsActivity {
+
+    private final CellGroup cellGroup = new CellGroup(this);
+    private ListAdapter listAdapter;
+    private XSpyModeHelper.CategoryStats stats = new XSpyModeHelper.CategoryStats();
+    private boolean statsLoaded = false;
+
+    private final AbstractConfigCell headerFilters = cellGroup.appendCell(new ConfigCellHeader(getString(R.string.XModsSpyTrackSection)));
+    private final AbstractConfigCell privateToggleRow = cellGroup.appendCell(new ConfigCellTextCheck(XModsConfig.spyPrivateChats, getString(R.string.xmodsSpyPrivateChatsDesc)));
+    private final AbstractConfigCell botsToggleRow = cellGroup.appendCell(new ConfigCellTextCheck(XModsConfig.spyBots, getString(R.string.xmodsSpyBotsDesc)));
+    private final AbstractConfigCell groupsToggleRow = cellGroup.appendCell(new ConfigCellTextCheck(XModsConfig.spyGroups, getString(R.string.xmodsSpyGroupsDesc)));
+    private final AbstractConfigCell channelsToggleRow = cellGroup.appendCell(new ConfigCellTextCheck(XModsConfig.spyChannels, getString(R.string.xmodsSpyChannelsDesc)));
+    private final AbstractConfigCell dividerFilters = cellGroup.appendCell(new ConfigCellDivider());
+
+    private final AbstractConfigCell headerClear = cellGroup.appendCell(new ConfigCellHeader(getString(R.string.XModsSpyClearSection)));
+    private final AbstractConfigCell clearPrivateRow = cellGroup.appendCell(new ConfigCellText("XModsSpyClearPrivate", () -> confirmClearCategory(XSpyModeHelper.CATEGORY_PRIVATE, R.string.XModsSpyClearPrivate)) {
+        @Override
+        public String getTitle() {
+            return getString(R.string.XModsSpyClearPrivate);
+        }
+    });
+    private final AbstractConfigCell clearBotsRow = cellGroup.appendCell(new ConfigCellText("XModsSpyClearBots", () -> confirmClearCategory(XSpyModeHelper.CATEGORY_BOT, R.string.XModsSpyClearBots)) {
+        @Override
+        public String getTitle() {
+            return getString(R.string.XModsSpyClearBots);
+        }
+    });
+    private final AbstractConfigCell clearGroupsRow = cellGroup.appendCell(new ConfigCellText("XModsSpyClearGroups", () -> confirmClearCategory(XSpyModeHelper.CATEGORY_GROUP, R.string.XModsSpyClearGroups)) {
+        @Override
+        public String getTitle() {
+            return getString(R.string.XModsSpyClearGroups);
+        }
+    });
+    private final AbstractConfigCell clearChannelsRow = cellGroup.appendCell(new ConfigCellText("XModsSpyClearChannels", () -> confirmClearCategory(XSpyModeHelper.CATEGORY_CHANNEL, R.string.XModsSpyClearChannels)) {
+        @Override
+        public String getTitle() {
+            return getString(R.string.XModsSpyClearChannels);
+        }
+    });
+    private final AbstractConfigCell clearUnknownRow = cellGroup.appendCell(new ConfigCellText("XModsSpyClearUnknown", () -> confirmClearCategory(XSpyModeHelper.CATEGORY_UNKNOWN, R.string.XModsSpyClearUnknown)) {
+        @Override
+        public String getTitle() {
+            return getString(R.string.XModsSpyClearUnknown);
+        }
+    });
+    private final AbstractConfigCell clearLastSeenRow = cellGroup.appendCell(new ConfigCellText("XModsSpyClearLastSeen", this::confirmClearLastSeen) {
+        @Override
+        public String getTitle() {
+            return getString(R.string.XModsSpyClearLastSeen);
+        }
+    });
+    private final AbstractConfigCell dividerClearAll = cellGroup.appendCell(new ConfigCellDivider());
+    private final AbstractConfigCell clearAllRow = cellGroup.appendCell(new ConfigCellText("XModsSpyClearAll", this::confirmClearAll) {
+        @Override
+        public String getTitle() {
+            return getString(R.string.XModsSpyClearAll);
+        }
+    });
+
+    public XModsSpyModeActivity() {
+        XModsConfig.ensureLoaded();
+        addRowsToMap(cellGroup);
+    }
+
+    @Override
+    protected boolean useSimpleActionBar() {
+        return true;
+    }
+
+    @Override
+    protected CellGroup getCellGroup() {
+        return cellGroup;
+    }
+
+    @Override
+    protected RecyclerListView.SelectionAdapter getListAdapter() {
+        return listAdapter;
+    }
+
+    @Override
+    protected String getSettingsPrefix() {
+        return "xmods_spy";
+    }
+
+    @Override
+    public String getTitle() {
+        return getString(R.string.XModsSpyMode);
+    }
+
+    @Override
+    public int getDrawable() {
+        return R.drawable.msg_secret;
+    }
+
+    @Override
+    public View createView(Context context) {
+        View view = super.createView(context);
+        listAdapter = new ListAdapter(context);
+        listView.setAdapter(listAdapter);
+        setupDefaultListeners();
+        refreshStats();
+        return view;
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        refreshStats();
+    }
+
+    private void refreshStats() {
+        XSpyModeHelper.loadStatsAsync(currentAccount, loaded -> {
+            stats = loaded;
+            statsLoaded = true;
+            if (listAdapter != null && !isFinishing()) {
+                listAdapter.notifyDataSetChanged();
+            }
+        });
+    }
+
+    private void confirmClearCategory(int category, int titleRes) {
+        Context context = getParentActivity();
+        if (context == null) return;
+        int count = stats.getCountForCategory(category);
+        String label = getString(titleRes);
+        AlertDialog.Builder builder = new AlertDialog.Builder(context, resourceProvider);
+        builder.setTitle(label);
+        builder.setMessage(LocaleController.formatString(R.string.XModsSpyClearConfirm, label, count));
+        builder.setPositiveButton(getString(R.string.OK), (d, w) -> XSpyModeHelper.clearCategoryAsync(currentAccount, category, cleared -> {
+            if (isFinishing()) return;
+            BulletinFactory.of(this).createSimpleBulletin(
+                    R.raw.info,
+                    LocaleController.formatString(R.string.XModsSpyClearedCount, cleared)
+            ).show();
+            refreshStats();
+        }));
+        builder.setNegativeButton(getString(R.string.Cancel), null);
+        showDialog(builder.create());
+    }
+
+    private void confirmClearLastSeen() {
+        Context context = getParentActivity();
+        if (context == null) return;
+        String label = getString(R.string.XModsSpyClearLastSeen);
+        AlertDialog.Builder builder = new AlertDialog.Builder(context, resourceProvider);
+        builder.setTitle(label);
+        builder.setMessage(LocaleController.formatString(R.string.XModsSpyClearConfirm, label, stats.lastSeenCount));
+        builder.setPositiveButton(getString(R.string.OK), (d, w) -> XSpyModeHelper.clearLastSeenAsync(cleared -> {
+            if (isFinishing()) return;
+            BulletinFactory.of(this).createSimpleBulletin(
+                    R.raw.info,
+                    LocaleController.formatString(R.string.XModsSpyClearedCount, cleared)
+            ).show();
+            refreshStats();
+        }));
+        builder.setNegativeButton(getString(R.string.Cancel), null);
+        showDialog(builder.create());
+    }
+
+    private void confirmClearAll() {
+        Context context = getParentActivity();
+        if (context == null) return;
+        int total = stats.getTotalReadCount() + stats.lastSeenCount;
+        AlertDialog.Builder builder = new AlertDialog.Builder(context, resourceProvider);
+        builder.setTitle(getString(R.string.XModsSpyClearAll));
+        builder.setMessage(LocaleController.formatString(R.string.XModsSpyClearAllConfirm, total));
+        builder.setPositiveButton(getString(R.string.OK), (d, w) -> XSpyModeHelper.clearAllSpyDataAsync(cleared -> {
+            if (isFinishing()) return;
+            BulletinFactory.of(this).createSimpleBulletin(
+                    R.raw.info,
+                    LocaleController.formatString(R.string.XModsSpyClearedCount, cleared)
+            ).show();
+            refreshStats();
+        }));
+        builder.setNegativeButton(getString(R.string.Cancel), null);
+        AlertDialog dialog = builder.create();
+        showDialog(dialog);
+        View positive = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        if (positive instanceof android.widget.TextView tv) {
+            tv.setTextColor(Theme.getColor(Theme.key_text_RedRegular, resourceProvider));
+        }
+    }
+
+    private class ListAdapter extends BaseListAdapter {
+        public ListAdapter(Context context) {
+            super(context);
+        }
+
+        @Override
+        protected void onBindDefaultViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
+            AbstractConfigCell cell = cellGroup.rows.get(position);
+            if (holder.itemView instanceof TextSettingsCell tsc) {
+                if (cell == clearAllRow) {
+                    int total = stats.getTotalReadCount() + stats.lastSeenCount;
+                    tsc.setTextAndValue(
+                            getString(R.string.XModsSpyClearAll),
+                            statsLoaded ? String.valueOf(total) : "...",
+                            cellGroup.needSetDivider(cell)
+                    );
+                    tsc.setTextColor(Theme.getColor(Theme.key_text_RedRegular, resourceProvider));
+                } else {
+                    tsc.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourceProvider));
+                    String value = statsLoaded ? null : "...";
+                    String title = null;
+                    if (cell == clearPrivateRow) {
+                        title = getString(R.string.XModsSpyClearPrivate);
+                        if (statsLoaded) value = String.valueOf(stats.privateCount);
+                    } else if (cell == clearBotsRow) {
+                        title = getString(R.string.XModsSpyClearBots);
+                        if (statsLoaded) value = String.valueOf(stats.botCount);
+                    } else if (cell == clearGroupsRow) {
+                        title = getString(R.string.XModsSpyClearGroups);
+                        if (statsLoaded) value = String.valueOf(stats.groupCount);
+                    } else if (cell == clearChannelsRow) {
+                        title = getString(R.string.XModsSpyClearChannels);
+                        if (statsLoaded) value = String.valueOf(stats.channelCount);
+                    } else if (cell == clearUnknownRow) {
+                        title = getString(R.string.XModsSpyClearUnknown);
+                        if (statsLoaded) value = String.valueOf(stats.unknownCount);
+                    } else if (cell == clearLastSeenRow) {
+                        title = getString(R.string.XModsSpyClearLastSeen);
+                        if (statsLoaded) value = String.valueOf(stats.lastSeenCount);
+                    }
+                    if (title != null) {
+                        tsc.setTextAndValue(title, value, cellGroup.needSetDivider(cell));
+                    }
+                }
+            }
+        }
+    }
+}

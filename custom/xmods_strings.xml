@@ -120,4 +120,44 @@
     <string name="XModsMTVoiceError">Could not convert audio to voice</string>
     <string name="XModsMTRoundError">Could not prepare round video</string>
     <string name="XModsMTDownloadTimeout">Audio download timed out</string>
+
+    <!-- Feature 9: Spy Mode Controls -->
+    <string name="XModsSectionSpyAndDeleted">Spy Mode &amp; Deleted Chats</string>
+    <string name="XModsSpyMode">Spy Mode Controls</string>
+    <string name="XModsSpyTrackSection">Track Read Dates By Chat Type</string>
+    <string name="xmodsSpyPrivateChats">Private Chats</string>
+    <string name="xmodsSpyPrivateChatsDesc">Record read dates for private and secret chats</string>
+    <string name="xmodsSpyBots">Bots</string>
+    <string name="xmodsSpyBotsDesc">Record read dates for bot chats</string>
+    <string name="xmodsSpyGroups">Groups</string>
+    <string name="xmodsSpyGroupsDesc">Record read dates for groups and supergroups</string>
+    <string name="xmodsSpyChannels">Channels</string>
+    <string name="xmodsSpyChannelsDesc">Record read dates for broadcast channels</string>
+    <string name="XModsSpyClearSection">Clear Saved Spy Data</string>
+    <string name="XModsSpyClearPrivate">Clear Private Chats</string>
+    <string name="XModsSpyClearBots">Clear Bots</string>
+    <string name="XModsSpyClearGroups">Clear Groups</string>
+    <string name="XModsSpyClearChannels">Clear Channels</string>
+    <string name="XModsSpyClearUnknown">Clear Unknown / Uncached</string>
+    <string name="XModsSpyClearLastSeen">Clear Saved Last Seen</string>
+    <string name="XModsSpyClearAll">Clear All Spy Data</string>
+    <string name="XModsSpyClearConfirm">Delete %1$s (%2$d saved record(s))?</string>
+    <string name="XModsSpyClearAllConfirm">Permanently delete all saved Spy Mode records (%d total)?</string>
+    <string name="XModsSpyClearedCount">Cleared %d Spy Mode record(s)</string>
+
+    <!-- Feature 10: Deleted Dialogs -->
+    <string name="XModsDeletedDialogs">Deleted Dialogs</string>
+    <string name="XModsDeletedAppearanceSection">Appearance</string>
+    <string name="XModsDeletedSafetySection">Forwarding Safety</string>
+    <string name="xmodsDeletedDialogsHideLastMsg">Hide Last Message</string>
+    <string name="xmodsDeletedDialogsHideLastMsgDesc">Show a \"Deleted chat\" label instead of the last message preview</string>
+    <string name="xmodsDeletedDialogsDimRow">Dim Deleted Chat Rows</string>
+    <string name="xmodsDeletedDialogsDimRowDesc">Lower opacity of deleted chats in the chat list</string>
+    <string name="xmodsDeletedDialogsHideInForward">Hide in Forward Picker</string>
+    <string name="xmodsDeletedDialogsHideInForwardDesc">Hide deleted chats while forwarding messages to prevent accidental sends</string>
+    <string name="xmodsDeletedDialogsConfirmForward">Confirm Before Forwarding</string>
+    <string name="xmodsDeletedDialogsConfirmForwardDesc">Show a warning popup before forwarding to a deleted chat</string>
+    <string name="XModsDeletedChatLabel">Deleted chat</string>
+    <string name="XModsDeletedForwardWarnTitle">Deleted Chat Warning</string>
+    <string name="XModsDeletedForwardWarnMessage">This chat has been deleted. Forwarding to non-contacts may cause Telegram account restrictions. Forward anyway?</string>
 </resources>

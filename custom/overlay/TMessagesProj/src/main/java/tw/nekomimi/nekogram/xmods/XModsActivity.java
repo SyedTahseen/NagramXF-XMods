@@ -91,6 +91,21 @@ public class XModsActivity extends BaseNekoXSettingsActivity {
     });
     private final AbstractConfigCell dividerMediaTransformer = cellGroup.appendCell(new ConfigCellDivider());
 
+    private final AbstractConfigCell headerAyuTools = cellGroup.appendCell(new ConfigCellHeader(getString(R.string.XModsSectionSpyAndDeleted)));
+    private final AbstractConfigCell spyModeRow = cellGroup.appendCell(new ConfigCellText("XModsSpyMode", () -> presentFragment(new XModsSpyModeActivity())) {
+        @Override
+        public String getTitle() {
+            return getString(R.string.XModsSpyMode);
+        }
+    });
+    private final AbstractConfigCell deletedDialogsRow = cellGroup.appendCell(new ConfigCellText("XModsDeletedDialogs", () -> presentFragment(new XModsDeletedDialogsActivity())) {
+        @Override
+        public String getTitle() {
+            return getString(R.string.XModsDeletedDialogs);
+        }
+    });
+    private final AbstractConfigCell dividerAyuTools = cellGroup.appendCell(new ConfigCellDivider());
+
     private final AbstractConfigCell resetRow = cellGroup.appendCell(new ConfigCellText("XModsReset", this::confirmReset) {
         @Override
         public String getTitle() {

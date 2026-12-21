@@ -166,7 +166,9 @@ patch_file(
             "import tw.nekomimi.nekogram.filters.RegexFiltersSettingActivity;",
             "import tw.nekomimi.nekogram.filters.RegexFiltersSettingActivity;\n"
             "import tw.nekomimi.nekogram.xmods.XModsActivity;\n"
+            "import tw.nekomimi.nekogram.xmods.XModsDeletedDialogsActivity;\n"
             "import tw.nekomimi.nekogram.xmods.XModsMediaTransformerActivity;\n"
+            "import tw.nekomimi.nekogram.xmods.XModsSpyModeActivity;\n"
             "import tw.nekomimi.nekogram.xmods.XModsUserInfoActivity;",
         ),
         (
@@ -182,6 +184,12 @@ patch_file(
             "                    break;\n"
             "                case \"xmods_mt\":\n"
             "                    fragment = nekox_fragment = new XModsMediaTransformerActivity();\n"
+            "                    break;\n"
+            "                case \"xmods_spy\":\n"
+            "                    fragment = nekox_fragment = new XModsSpyModeActivity();\n"
+            "                    break;\n"
+            "                case \"xmods_deleted\":\n"
+            "                    fragment = nekox_fragment = new XModsDeletedDialogsActivity();\n"
             "                    break;\n"
             "                case \"translator\":",
         ),
@@ -203,6 +211,8 @@ patch_file(
             "                new RegexFiltersSettingActivity(),\n"
             "                new XModsUserInfoActivity(),\n"
             "                new XModsMediaTransformerActivity(),\n"
+            "                new XModsSpyModeActivity(),\n"
+            "                new XModsDeletedDialogsActivity(),\n"
             "        };\n"
             "        final int topPageCount = 8;",
         ),
@@ -214,10 +224,11 @@ patch_file(
     "TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java",
     [
         (
-            "import XModsConfig and XStoryCounterHelper",
+            "import XModsConfig, XStoryCounterHelper, and XDeletedDialogsHelper",
             "once",
             "import tw.nekomimi.nekogram.NekoConfig;",
             "import tw.nekomimi.nekogram.NekoConfig;\n"
+            "import tw.nekomimi.nekogram.xmods.XDeletedDialogsHelper;\n"
             "import tw.nekomimi.nekogram.xmods.XModsConfig;\n"
             "import tw.nekomimi.nekogram.xmods.XStoryCounterHelper;",
         ),
@@ -282,6 +293,70 @@ patch_file(
             "            updateStoriesVisibility(wasDrawn);\n"
             "            updateVisibleRows(0);\n"
             "            XStoryCounterHelper.updateActionBarSubtitle(actionBar, currentAccount, onlySelect, folderId, communityId);",
+        ),
+        (
+            "Feature 10: hide deleted dialogs in forward list",
+            "once",
+            "        } else if (dialogsType == DIALOGS_TYPE_FORWARD) {\n"
+            "            return messagesController.dialogsForward;",
+            "        } else if (dialogsType == DIALOGS_TYPE_FORWARD) {\n"
+            "            return XDeletedDialogsHelper.filterIfNeeded(currentAccount, messagesController.dialogsForward, true);",
+        ),
+        (
+            "Feature 10: hide deleted dialogs in forward folder tabs",
+            "once",
+            "                if (initialDialogsType == DIALOGS_TYPE_FORWARD) {\n"
+            "                    return dialogFilter.dialogsForward;\n"
+            "                }",
+            "                if (initialDialogsType == DIALOGS_TYPE_FORWARD) {\n"
+            "                    return XDeletedDialogsHelper.filterIfNeeded(currentAccount, dialogFilter.dialogsForward, true);\n"
+            "                }",
+        ),
+        (
+            "Feature 10: confirm before multi-select forwarding to deleted dialog",
+            "once",
+            "                if (!selectedDialogs.contains(dialogId) && !checkCanWrite(dialogId)) {\n"
+            "                    return;\n"
+            "                }\n"
+            "                boolean checked = addOrRemoveSelectedDialog(dialogId, view);",
+            "                if (!selectedDialogs.contains(dialogId) && !checkCanWrite(dialogId)) {\n"
+            "                    return;\n"
+            "                }\n"
+            "                if (!selectedDialogs.contains(dialogId) && initialDialogsType == DIALOGS_TYPE_FORWARD && XDeletedDialogsHelper.shouldConfirmForward(currentAccount, dialogId)) {\n"
+            "                    final long fDialogId = dialogId;\n"
+            "                    final View fView = view;\n"
+            "                    final RecyclerListView.Adapter fAdapter = adapter;\n"
+            "                    XDeletedDialogsHelper.showConfirmForwardDialog(DialogsActivity.this, () -> {\n"
+            "                        XDeletedDialogsHelper.markForwardConfirmed(fDialogId);\n"
+            "                        boolean checked2 = addOrRemoveSelectedDialog(fDialogId, fView);\n"
+            "                        if (searchViewPager != null && fAdapter == searchViewPager.dialogsSearchAdapter) {\n"
+            "                            actionBar.closeSearchField();\n"
+            "                            findAndUpdateCheckBox(fDialogId, checked2);\n"
+            "                        }\n"
+            "                        updateSelectedCount();\n"
+            "                    });\n"
+            "                    return;\n"
+            "                }\n"
+            "                boolean checked = addOrRemoveSelectedDialog(dialogId, view);",
+        ),
+        (
+            "Feature 10: confirm before single-select forwarding to deleted dialog",
+            "once",
+            "    public void didSelectResult(final long dialogId, long topicId, boolean useAlert, final boolean param, TopicsFragment topicsFragment) {\n"
+            "        if (!checkCanWrite(dialogId)) {\n"
+            "            return;\n"
+            "        }",
+            "    public void didSelectResult(final long dialogId, long topicId, boolean useAlert, final boolean param, TopicsFragment topicsFragment) {\n"
+            "        if (!checkCanWrite(dialogId)) {\n"
+            "            return;\n"
+            "        }\n"
+            "        if (initialDialogsType == DIALOGS_TYPE_FORWARD && XDeletedDialogsHelper.shouldConfirmForward(currentAccount, dialogId)) {\n"
+            "            XDeletedDialogsHelper.showConfirmForwardDialog(this, () -> {\n"
+            "                XDeletedDialogsHelper.markForwardConfirmed(dialogId);\n"
+            "                didSelectResult(dialogId, topicId, useAlert, param, topicsFragment);\n"
+            "            });\n"
+            "            return;\n"
+            "        }",
         ),
     ],
 )
@@ -859,6 +934,155 @@ patch_file(
             "                LocaleController.formatPluralString(\"Stories\", totalCount);",
             "            currentTitle = (menuItemsOffset < dp(50) && !XModsConfig.classicStoriesHeader.Bool()) ? null :\n"
             "                LocaleController.formatPluralString(\"Stories\", totalCount);",
+        ),
+    ],
+)
+
+# 14. AyuSpyController.java — Feature 9 (Per-chat-type Spy Mode filtering)
+patch_file(
+    "TMessagesProj/src/main/java/com/radolyn/ayugram/controllers/AyuSpyController.java",
+    [
+        (
+            "import XSpyModeHelper",
+            "once",
+            "import xyz.nextalone.nagram.NaConfig;",
+            "import tw.nekomimi.nekogram.xmods.XSpyModeHelper;\nimport xyz.nextalone.nagram.NaConfig;",
+        ),
+        (
+            "filter outbox read tracking by chat type",
+            "once",
+            "    public static void onOutboxRead(int account, long dialogId, List<Integer> messageIds) {\n"
+            "        if (!isEnabled() || messageIds == null || messageIds.isEmpty()) {",
+            "    public static void onOutboxRead(int account, long dialogId, List<Integer> messageIds) {\n"
+            "        if (!isEnabled() || !XSpyModeHelper.shouldTrackDialog(account, dialogId) || messageIds == null || messageIds.isEmpty()) {",
+        ),
+        (
+            "filter contents read tracking by chat type",
+            "once",
+            "    public static void onContentsRead(int account, long dialogId, List<Integer> messageIds) {\n"
+            "        if (!isEnabled() || messageIds == null || messageIds.isEmpty()) {",
+            "    public static void onContentsRead(int account, long dialogId, List<Integer> messageIds) {\n"
+            "        if (!isEnabled() || !XSpyModeHelper.shouldTrackDialog(account, dialogId) || messageIds == null || messageIds.isEmpty()) {",
+        ),
+    ],
+)
+
+# 15. SpyDao.java — Feature 9 (Read-only category count & distinct dialog queries, no schema migration)
+patch_file(
+    "TMessagesProj/src/main/java/com/radolyn/ayugram/database/dao/SpyDao.java",
+    [
+        (
+            "add read-only dialogId and count queries",
+            "once",
+            "    @Query(\"DELETE FROM SpyLastSeen\")\n"
+            "    void deleteAllLastSeen();\n"
+            "}",
+            "    @Query(\"DELETE FROM SpyLastSeen\")\n"
+            "    void deleteAllLastSeen();\n\n"
+            "    @Query(\"SELECT DISTINCT dialogId FROM SpyMessageRead WHERE userId = :userId\")\n"
+            "    List<Long> getReadDialogIds(long userId);\n\n"
+            "    @Query(\"SELECT DISTINCT dialogId FROM SpyMessageContentsRead WHERE userId = :userId\")\n"
+            "    List<Long> getContentsReadDialogIds(long userId);\n\n"
+            "    @Query(\"SELECT COUNT(*) FROM SpyMessageRead WHERE userId = :userId AND dialogId = :dialogId\")\n"
+            "    int getReadCountForDialog(long userId, long dialogId);\n\n"
+            "    @Query(\"SELECT COUNT(*) FROM SpyMessageContentsRead WHERE userId = :userId AND dialogId = :dialogId\")\n"
+            "    int getContentsReadCountForDialog(long userId, long dialogId);\n"
+            "}",
+        ),
+    ],
+)
+
+# 16. DeletedDialogService.java — Feature 10 (Track deleted dialog IDs cleanly in memory)
+patch_file(
+    "TMessagesProj/src/main/java/com/radolyn/ayugram/messages/DeletedDialogService.java",
+    [
+        (
+            "import XDeletedDialogsHelper",
+            "once",
+            "import xyz.nextalone.nagram.NaConfig;",
+            "import tw.nekomimi.nekogram.xmods.XDeletedDialogsHelper;\nimport xyz.nextalone.nagram.NaConfig;",
+        ),
+        (
+            "mark deleted dialog on putDialog",
+            "once",
+            "    private void putDialog(int account, DeletedDialog entity) {\n"
+            "        MessagesController mc = MessagesController.getInstance(account);\n"
+            "        if (mc.getDialog(entity.dialogId) != null) {\n"
+            "            return;\n"
+            "        }",
+            "    private void putDialog(int account, DeletedDialog entity) {\n"
+            "        XDeletedDialogsHelper.markDeleted(account, entity.dialogId);\n"
+            "        MessagesController mc = MessagesController.getInstance(account);\n"
+            "        if (mc.getDialog(entity.dialogId) != null) {\n"
+            "            return;\n"
+            "        }",
+        ),
+        (
+            "unmark official dialogs restored",
+            "once",
+            "        ArrayList<Long> ids = new ArrayList<>(dialogIds);\n"
+            "        Utilities.globalQueue.postRunnable(() -> {",
+            "        ArrayList<Long> ids = new ArrayList<>(dialogIds);\n"
+            "        XDeletedDialogsHelper.unmarkDeletedBatch(account, ids);\n"
+            "        Utilities.globalQueue.postRunnable(() -> {",
+        ),
+        (
+            "unmark dialogs removed by userId",
+            "once",
+            "    public void deleteExistingDialogs(long userId, List<Long> dialogIds) {\n"
+            "        if (dialogIds == null || dialogIds.isEmpty()) {\n"
+            "            return;\n"
+            "        }",
+            "    public void deleteExistingDialogs(long userId, List<Long> dialogIds) {\n"
+            "        if (dialogIds == null || dialogIds.isEmpty()) {\n"
+            "            return;\n"
+            "        }\n"
+            "        XDeletedDialogsHelper.unmarkDeletedByUserId(userId, dialogIds);",
+        ),
+        (
+            "unmark single deleted dialog record",
+            "once",
+            "    public void deleteDialogRecord(int account, long userId, long dialogId) {\n"
+            "        try {",
+            "    public void deleteDialogRecord(int account, long userId, long dialogId) {\n"
+            "        XDeletedDialogsHelper.unmarkDeleted(account, dialogId);\n"
+            "        try {",
+        ),
+    ],
+)
+
+# 17. DialogCell.java — Feature 10 (Hide last message preview & optional dim row on deleted dialogs)
+patch_file(
+    "TMessagesProj/src/main/java/org/telegram/ui/Cells/DialogCell.java",
+    [
+        (
+            "import XDeletedDialogsHelper",
+            "once",
+            "import tw.nekomimi.nekogram.NekoConfig;",
+            "import tw.nekomimi.nekogram.NekoConfig;\nimport tw.nekomimi.nekogram.xmods.XDeletedDialogsHelper;",
+        ),
+        (
+            "show Deleted chat placeholder on deleted dialogs",
+            "once",
+            "                } else {\n"
+            "                    if (clearingDialog) {\n"
+            "                        currentMessagePaint = Theme.dialogs_messagePrintingPaint[paintIndex];\n"
+            "                        messageString = getString(R.string.HistoryCleared);",
+            "                } else {\n"
+            "                    if (XDeletedDialogsHelper.shouldHideLastMessage(currentAccount, currentDialogId)) {\n"
+            "                        currentMessagePaint = Theme.dialogs_messagePrintingPaint[paintIndex];\n"
+            "                        messageString = XDeletedDialogsHelper.getDeletedLabel();\n"
+            "                        showChecks = false;\n"
+            "                    } else if (clearingDialog) {\n"
+            "                        currentMessagePaint = Theme.dialogs_messagePrintingPaint[paintIndex];\n"
+            "                        messageString = getString(R.string.HistoryCleared);",
+        ),
+        (
+            "dim deleted dialog row opacity with clean recycle reset",
+            "once",
+            "                        clearingDialog = MessagesController.getInstance(currentAccount).isClearingDialog(dialog.id);",
+            "                        clearingDialog = MessagesController.getInstance(currentAccount).isClearingDialog(dialog.id);\n"
+            "                        setAlpha(XDeletedDialogsHelper.shouldDim(currentAccount, dialog.id) ? 0.6f : 1.0f);",
         ),
     ],
 )
