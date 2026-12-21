@@ -46,7 +46,9 @@
     <string name="XModsDelayForwardScheduled">Scheduled %1$d chat(s), 1 every %2$d sec</string>
     <string name="XModsDelayForwardDone">Forwarded to %d chat(s)</string>
 
-    <!-- Feature 5: Contact Status -->
+    <!-- Feature 5: Contact Status & Name in Chat -->
+    <string name="xmodsAlwaysShowNameInChat">Always Show Name in Chat Header</string>
+    <string name="xmodsAlwaysShowNameInChatDesc">Show user\'s name instead of phone number in chat top bar</string>
     <string name="xmodsContactStatusMutual">Show Mutual Contact Status</string>
     <string name="xmodsContactStatusMutualDesc">Show a Mutual contact status row on user profiles</string>
     <string name="xmodsContactStatusCountry">Show Phone Country Name</string>

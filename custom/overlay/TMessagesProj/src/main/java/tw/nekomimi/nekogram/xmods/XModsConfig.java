@@ -69,7 +69,8 @@ public class XModsConfig {
     public static final XConfigItem delayForwardEnabled = add("xmodsDelayForwardEnabled", configTypeBool, true);
     public static final XConfigItem delayForwardSeconds = add("xmodsDelayForwardSeconds", configTypeInt, 5);
 
-    // 5. Contact Status
+    // 5. Contact Status & Name in Chat
+    public static final XConfigItem alwaysShowNameInChat = add("xmodsAlwaysShowNameInChat", configTypeBool, true);
     public static final XConfigItem contactStatusMutual = add("xmodsContactStatusMutual", configTypeBool, true);
     public static final XConfigItem contactStatusCountry = add("xmodsContactStatusCountry", configTypeBool, true);
 

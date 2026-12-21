@@ -48,6 +48,7 @@ public class XModsActivity extends BaseNekoXSettingsActivity {
     private final AbstractConfigCell dividerGeneral = cellGroup.appendCell(new ConfigCellDivider());
 
     private final AbstractConfigCell headerContacts = cellGroup.appendCell(new ConfigCellHeader(getString(R.string.XModsSectionContacts)));
+    private final AbstractConfigCell alwaysShowNameInChatRow = cellGroup.appendCell(new ConfigCellTextCheck(XModsConfig.alwaysShowNameInChat, getString(R.string.xmodsAlwaysShowNameInChatDesc)));
     private final AbstractConfigCell contactStatusMutualRow = cellGroup.appendCell(new ConfigCellTextCheck(XModsConfig.contactStatusMutual, getString(R.string.xmodsContactStatusMutualDesc)));
     private final AbstractConfigCell contactStatusCountryRow = cellGroup.appendCell(new ConfigCellTextCheck(XModsConfig.contactStatusCountry, getString(R.string.xmodsContactStatusCountryDesc)));
     private final AbstractConfigCell dividerContacts = cellGroup.appendCell(new ConfigCellDivider());

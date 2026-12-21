@@ -613,6 +613,20 @@ patch_file(
             "if (userFull != null && userFull.phone_calls_available && !XNoCallsHelper.hidePrivateCallIcons()) {",
         ),
         (
+            "Feature 5: prefer user name in chat header over phone number",
+            "once",
+            "                if (!TextUtils.isEmpty(currentUser.phone)) {\n"
+            "                    avatarContainer.setTitle(PhoneFormat.getInstance().format(\"+\" + currentUser.phone), currentUser.scam, currentUser.fake, spam, currentUser.verified, premium, emojiStatus, animated);\n"
+            "                } else {\n"
+            "                    avatarContainer.setTitle(AndroidUtilities.removeRTL(AndroidUtilities.removeDiacritics(UserObject.getUserName(currentUser))), currentUser.scam, currentUser.fake, spam, currentUser.verified, premium, emojiStatus, animated);\n"
+            "                }",
+            "                if (!TextUtils.isEmpty(currentUser.phone) && (!XModsConfig.alwaysShowNameInChat.Bool() && !UserObject.isContact(currentUser) && TextUtils.isEmpty(UserObject.getUserName(currentUser)))) {\n"
+            "                    avatarContainer.setTitle(PhoneFormat.getInstance().format(\"+\" + currentUser.phone), currentUser.scam, currentUser.fake, spam, currentUser.verified, premium, emojiStatus, animated);\n"
+            "                } else {\n"
+            "                    avatarContainer.setTitle(AndroidUtilities.removeRTL(AndroidUtilities.removeDiacritics(UserObject.getUserName(currentUser))), currentUser.scam, currentUser.fake, spam, currentUser.verified, premium, emojiStatus, animated);\n"
+            "                }",
+        ),
+        (
             "Feature 6: add Delete Own Messages header subitem",
             "once",
             "                if (NaConfig.INSTANCE.getChatMenuItemDeleteOwnMessages().Bool() && (ChatObject.isMegagroup(currentChat) || currentChat != null && !ChatObject.isChannel(currentChat))) {\n"
