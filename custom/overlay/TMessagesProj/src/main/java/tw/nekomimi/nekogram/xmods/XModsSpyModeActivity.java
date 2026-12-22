@@ -32,7 +32,9 @@ public class XModsSpyModeActivity extends BaseNekoXSettingsActivity {
     private final CellGroup cellGroup = new CellGroup(this);
     private ListAdapter listAdapter;
     private XSpyModeHelper.CategoryStats stats = new XSpyModeHelper.CategoryStats();
+    private XSpyModeHelper.AccountBreakdownResult accountBreakdown = new XSpyModeHelper.AccountBreakdownResult();
     private boolean statsLoaded = false;
+    private boolean accountsLoaded = false;
 
     // Master switches synced directly with AyuMoments -> Spy Settings (NaConfig)
     private final AbstractConfigCell headerMaster = cellGroup.appendCell(new ConfigCellHeader(getString(R.string.XModsSpyMasterSection)));
@@ -52,6 +54,12 @@ public class XModsSpyModeActivity extends BaseNekoXSettingsActivity {
 
     // Category-wise clear across ALL AyuMoments tables (preserves RegexFilter rules)
     private final AbstractConfigCell headerClear = cellGroup.appendCell(new ConfigCellHeader(getString(R.string.XModsSpyClearSection)));
+    private final AbstractConfigCell accountsRow = cellGroup.appendCell(new ConfigCellText("XModsSpySelfAccounts", this::showAccountBreakdownDialog) {
+        @Override
+        public String getTitle() {
+            return getString(R.string.XModsSpySelfAccounts);
+        }
+    });
     private final AbstractConfigCell clearPrivateRow = cellGroup.appendCell(new ConfigCellText("XModsSpyClearPrivate", () -> confirmClearCategory(XSpyModeHelper.CATEGORY_PRIVATE, R.string.XModsSpyClearPrivate)) {
         @Override
         public String getTitle() {
@@ -155,6 +163,46 @@ public class XModsSpyModeActivity extends BaseNekoXSettingsActivity {
                 listAdapter.notifyDataSetChanged();
             }
         });
+        XSpyModeHelper.loadAccountBreakdownAsync(result -> {
+            accountBreakdown = result;
+            accountsLoaded = true;
+            if (listAdapter != null && !isFinishing()) {
+                listAdapter.notifyDataSetChanged();
+            }
+        });
+    }
+
+    private void showAccountBreakdownDialog() {
+        Context context = getParentActivity();
+        if (context == null) return;
+        StringBuilder sb = new StringBuilder();
+        if (accountBreakdown.accounts.isEmpty()) {
+            sb.append(getString(R.string.XModsSpyNoAccountData));
+        } else {
+            for (int i = 0; i < accountBreakdown.accounts.size(); i++) {
+                XSpyModeHelper.AccountSpyStats item = accountBreakdown.accounts.get(i);
+                if (i > 0) sb.append("\n\n");
+                sb.append(item.account.getShortLabel())
+                        .append("\n")
+                        .append(LocaleController.formatString(
+                                R.string.XModsSpyAccountLine,
+                                item.account.userId,
+                                item.total(),
+                                item.readCount,
+                                item.deletedMsgsCount,
+                                item.editedMsgsCount,
+                                item.deletedDialogsCount
+                        ));
+            }
+        }
+        sb.append("\n\n").append(LocaleController.formatString(R.string.XModsSpySharedLastSeenNote, accountBreakdown.lastSeenSharedTotal));
+
+        AlertDialog.Builder builder = new AlertDialog.Builder(context, resourceProvider);
+        builder.setTitle(getString(R.string.XModsSpySelfAccounts));
+        builder.setMessage(sb.toString());
+        builder.setPositiveButton(getString(R.string.OK), null);
+        builder.setNeutralButton(getString(R.string.XModsDeletedViewerTitle), (d, w) -> presentFragment(new XModsDeletedDialogsListActivity()));
+        showDialog(builder.create());
     }
 
     private void confirmClearCategory(int category, int titleRes) {
@@ -250,7 +298,12 @@ public class XModsSpyModeActivity extends BaseNekoXSettingsActivity {
                     tsc.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourceProvider));
                     String value = statsLoaded ? null : "...";
                     String title = null;
-                    if (cell == clearPrivateRow) {
+                    if (cell == accountsRow) {
+                        title = getString(R.string.XModsSpySelfAccounts);
+                        value = accountsLoaded
+                                ? LocaleController.formatString(R.string.XModsSpyAccountsBadge, accountBreakdown.accountsWithDataCount)
+                                : "...";
+                    } else if (cell == clearPrivateRow) {
                         title = getString(R.string.XModsSpyClearPrivate);
                         if (statsLoaded) value = String.valueOf(stats.priv.total());
                     } else if (cell == clearBotsRow) {

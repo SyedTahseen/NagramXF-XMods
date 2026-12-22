@@ -990,7 +990,15 @@ patch_file(
             "    @Query(\"SELECT userId FROM SpyLastSeen\")\n"
             "    List<Long> getLastSeenUserIds();\n\n"
             "    @Query(\"DELETE FROM SpyLastSeen WHERE userId = :userId\")\n"
-            "    void deleteLastSeenForUser(long userId);\n"
+            "    void deleteLastSeenForUser(long userId);\n\n"
+            "    @Query(\"SELECT DISTINCT userId FROM SpyMessageRead\")\n"
+            "    List<Long> getReadUserIds();\n\n"
+            "    @Query(\"SELECT DISTINCT userId FROM SpyMessageContentsRead\")\n"
+            "    List<Long> getContentsReadUserIds();\n\n"
+            "    @Query(\"SELECT COUNT(*) FROM SpyMessageRead WHERE userId = :userId\")\n"
+            "    int getReadCountForUser(long userId);\n\n"
+            "    @Query(\"SELECT COUNT(*) FROM SpyMessageContentsRead WHERE userId = :userId\")\n"
+            "    int getContentsReadCountForUser(long userId);\n"
             "}",
         ),
     ],
@@ -1117,7 +1125,11 @@ patch_file(
             "    @Query(\"SELECT DISTINCT dialogId FROM deletedmessage WHERE userId = :userId\")\n"
             "    List<Long> getDialogIds(long userId);\n\n"
             "    @Query(\"DELETE FROM deletedmessage\")\n"
-            "    void deleteAll();\n"
+            "    void deleteAll();\n\n"
+            "    @Query(\"SELECT DISTINCT userId FROM deletedmessage\")\n"
+            "    List<Long> getDistinctUserIds();\n\n"
+            "    @Query(\"SELECT COUNT(*) FROM deletedmessage WHERE userId = :userId\")\n"
+            "    int getCountForUser(long userId);\n"
             "}",
         ),
     ],
@@ -1140,7 +1152,11 @@ patch_file(
             "    @Query(\"SELECT COUNT(*) FROM editedmessage WHERE userId = :userId AND dialogId = :dialogId\")\n"
             "    int countByDialog(long userId, long dialogId);\n\n"
             "    @Query(\"DELETE FROM editedmessage\")\n"
-            "    void deleteAll();\n"
+            "    void deleteAll();\n\n"
+            "    @Query(\"SELECT DISTINCT userId FROM editedmessage\")\n"
+            "    List<Long> getDistinctUserIds();\n\n"
+            "    @Query(\"SELECT COUNT(*) FROM editedmessage WHERE userId = :userId\")\n"
+            "    int getCountForUser(long userId);\n"
             "}",
         ),
     ],
@@ -1295,6 +1311,31 @@ patch_file(
             "                textCell.setTextAndIcon(getString(R.string.XModsSpyMode), R.drawable.baseline_tune_24, true);\n"
             "                textCell.setColors(Theme.key_windowBackgroundWhiteGrayIcon, Theme.key_windowBackgroundWhiteBlackText);\n"
             "            } else if (row == clearDataRow) {",
+        ),
+    ],
+)
+
+# 23. DeletedDialogDao.java — Feature 9 & 10 (Self-account listing, per-account count & clear queries)
+patch_file(
+    "TMessagesProj/src/main/java/com/radolyn/ayugram/database/dao/DeletedDialogDao.java",
+    [
+        (
+            "add getAllAnyUser, getDistinctUserIds, getDeletedCountForUser, and deleteByUser queries",
+            "once",
+            "    @Query(\"UPDATE DeletedDialog SET folderId = :folderId WHERE userId = :userId AND dialogId IN (:dialogIds)\")\n"
+            "    void updateDialogsFolder(long userId, List<Long> dialogIds, int folderId);\n"
+            "}",
+            "    @Query(\"UPDATE DeletedDialog SET folderId = :folderId WHERE userId = :userId AND dialogId IN (:dialogIds)\")\n"
+            "    void updateDialogsFolder(long userId, List<Long> dialogIds, int folderId);\n\n"
+            "    @Query(\"SELECT * FROM DeletedDialog ORDER BY entityCreateDate DESC\")\n"
+            "    List<DeletedDialog> getAllAnyUser();\n\n"
+            "    @Query(\"SELECT DISTINCT userId FROM DeletedDialog\")\n"
+            "    List<Long> getDistinctUserIds();\n\n"
+            "    @Query(\"SELECT COUNT(*) FROM DeletedDialog WHERE userId = :userId\")\n"
+            "    int getDeletedCountForUser(long userId);\n\n"
+            "    @Query(\"DELETE FROM DeletedDialog WHERE userId = :userId\")\n"
+            "    void deleteByUser(long userId);\n"
+            "}",
         ),
     ],
 )

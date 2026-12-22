@@ -22,8 +22,11 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 public final class XSpyModeHelper {
@@ -73,12 +76,38 @@ public final class XSpyModeHelper {
         }
     }
 
+    public static final class AccountSpyStats {
+        public final XDeletedDialogsHelper.SelfAccountInfo account;
+        public int readCount;
+        public int deletedMsgsCount;
+        public int editedMsgsCount;
+        public int deletedDialogsCount;
+
+        public AccountSpyStats(XDeletedDialogsHelper.SelfAccountInfo account) {
+            this.account = account;
+        }
+
+        public int total() {
+            return readCount + deletedMsgsCount + editedMsgsCount + deletedDialogsCount;
+        }
+    }
+
+    public static final class AccountBreakdownResult {
+        public final ArrayList<AccountSpyStats> accounts = new ArrayList<>();
+        public int lastSeenSharedTotal;
+        public int accountsWithDataCount;
+    }
+
     public interface StatsCallback {
         void onResult(CategoryStats stats);
     }
 
     public interface ClearCallback {
         void onDone(int clearedCount);
+    }
+
+    public interface AccountBreakdownCallback {
+        void onResult(AccountBreakdownResult result);
     }
 
     public static int classifyDialog(int account, long dialogId, boolean fallbackToStorage) {
@@ -363,6 +392,76 @@ public final class XSpyModeHelper {
                     callback.onDone(totalRemoved);
                 }
             });
+        });
+    }
+
+    public static void loadAccountBreakdownAsync(AccountBreakdownCallback callback) {
+        AyuQueues.spyQueue.postRunnable(() -> {
+            AccountBreakdownResult result = new AccountBreakdownResult();
+            try {
+                SpyDao spyDao = AyuData.getSpyDao();
+                DeletedMessageDao deletedDao = AyuData.getDeletedMessageDao();
+                EditedMessageDao editedDao = AyuData.getEditedMessageDao();
+                DeletedDialogDao dialogDao = AyuData.getDeletedDialogDao();
+
+                Map<Long, AccountSpyStats> map = new LinkedHashMap<>();
+                for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+                    UserConfig uc = UserConfig.getInstance(a);
+                    if (uc.isClientActivated() && uc.getClientUserId() != 0) {
+                        long uid = uc.getClientUserId();
+                        map.computeIfAbsent(uid, k -> new AccountSpyStats(XDeletedDialogsHelper.resolveSelfAccount(k, 0)));
+                    }
+                }
+
+                Set<Long> allSelfIds = new HashSet<>(map.keySet());
+                if (spyDao != null) {
+                    addAll(allSelfIds, spyDao.getReadUserIds());
+                    addAll(allSelfIds, spyDao.getContentsReadUserIds());
+                    result.lastSeenSharedTotal = spyDao.getLastSeenCount();
+                }
+                if (deletedDao != null) {
+                    addAll(allSelfIds, deletedDao.getDistinctUserIds());
+                }
+                if (editedDao != null) {
+                    addAll(allSelfIds, editedDao.getDistinctUserIds());
+                }
+                if (dialogDao != null) {
+                    addAll(allSelfIds, dialogDao.getDistinctUserIds());
+                }
+
+                for (Long uid : allSelfIds) {
+                    if (uid == null || uid == 0) continue;
+                    AccountSpyStats item = map.computeIfAbsent(uid, k -> new AccountSpyStats(XDeletedDialogsHelper.resolveSelfAccount(k, 0)));
+                    if (spyDao != null) {
+                        item.readCount = spyDao.getReadCountForUser(uid) + spyDao.getContentsReadCountForUser(uid);
+                    }
+                    if (deletedDao != null) {
+                        item.deletedMsgsCount = deletedDao.getCountForUser(uid);
+                    }
+                    if (editedDao != null) {
+                        item.editedMsgsCount = editedDao.getCountForUser(uid);
+                    }
+                    if (dialogDao != null) {
+                        item.deletedDialogsCount = dialogDao.getDeletedCountForUser(uid);
+                    }
+                    item.account.count = item.total();
+                    if (item.total() > 0) {
+                        result.accountsWithDataCount++;
+                    }
+                }
+
+                result.accounts.addAll(map.values());
+                Collections.sort(result.accounts, (a, b) -> {
+                    if (a.total() != b.total()) return Integer.compare(b.total(), a.total());
+                    if (a.account.isLoggedIn != b.account.isLoggedIn) return a.account.isLoggedIn ? -1 : 1;
+                    return Integer.compare(a.account.accountSlot, b.account.accountSlot);
+                });
+            } catch (Throwable e) {
+                FileLog.e("XMods Spy loadAccountBreakdownAsync", e);
+            }
+            if (callback != null) {
+                AndroidUtilities.runOnUIThread(() -> callback.onResult(result));
+            }
         });
     }
 
