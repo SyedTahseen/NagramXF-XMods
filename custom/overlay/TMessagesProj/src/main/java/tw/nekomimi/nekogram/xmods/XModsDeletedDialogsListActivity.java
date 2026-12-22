@@ -390,7 +390,7 @@ public class XModsDeletedDialogsListActivity extends BaseFragment {
             } else if (viewType == VIEW_TYPE_SHADOW) {
                 view = new ShadowSectionCell(mContext, resourceProvider);
             } else if (viewType == VIEW_TYPE_ENTRY) {
-                TextDetailSettingsCell cell = new TextDetailSettingsCell(mContext, resourceProvider);
+                TextDetailSettingsCell cell = new TextDetailSettingsCell(mContext);
                 cell.setMultilineDetail(true);
                 cell.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite, resourceProvider));
                 view = cell;
