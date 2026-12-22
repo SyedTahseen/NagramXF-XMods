@@ -36,9 +36,15 @@ jobs:
         run: |
           set -euo pipefail
           if [ -n "${INPUT_TAG}" ]; then
-            REL_JSON=$(curl -fsSL "https://api.github.com/repos/Keeperorowner/NagramXF/releases/tags/${INPUT_TAG}")
+            REL_JSON=$(curl -fsSL \
+              -H "Authorization: Bearer ${GH_TOKEN}" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/Keeperorowner/NagramXF/releases/tags/${INPUT_TAG}")
           else
-            REL_JSON=$(curl -fsSL "https://api.github.com/repos/Keeperorowner/NagramXF/releases/latest")
+            REL_JSON=$(curl -fsSL \
+              -H "Authorization: Bearer ${GH_TOKEN}" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/Keeperorowner/NagramXF/releases/latest")
           fi
           UPSTREAM_TAG=$(echo "${REL_JSON}" | python3 -c "import sys,json; print(json.load(sys.stdin)['tag_name'])")
           UPSTREAM_NAME=$(echo "${REL_JSON}" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('name') or d['tag_name'])")
@@ -184,6 +190,23 @@ jobs:
           path: dist-apks/*.apk
           if-no-files-found: error
 
+      - name: Clean Existing Release Before Replace
+        env:
+          GH_TOKEN: ${{ github.token }}
+          XMODS_TAG: ${{ needs.check-upstream.outputs.xmods_tag }}
+        run: |
+          set -euo pipefail
+          RESP=$(curl -sS -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/tags/${XMODS_TAG}" || true)
+          REL_ID=$(echo "${RESP}" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('id',''))" 2>/dev/null || true)
+          if [ -n "${REL_ID}" ]; then
+            echo "Deleting existing release ${XMODS_TAG} (id=${REL_ID}) to keep assets clean..."
+            curl -fsSL -X DELETE -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/${REL_ID}"
+          fi
+          curl -sS -X DELETE -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/git/refs/tags/${XMODS_TAG}" >/dev/null || true
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
@@ -194,13 +217,15 @@ jobs:
 
             ### Native X-Mods included in N-Settings → X-Mods:
             - Add to Folder in All Tabs
-            - Story Counter in Home Header
+            - Classic Stories Header & Story Counter in Home Header
             - No Calls Blocker (Private, Group Calls, Hide Icons, Allow Outgoing toggle)
             - Delay Forward (configurable stagger delay across multiple chats)
-            - Contact Status (Mutual Contact indicator + Phone Country name)
+            - Always Show Name in Chat Header & Contact Status (Mutual + Phone Country)
             - Delete Own Messages by Category (with optional AyuGram bypass)
-            - User Info Saver (zlib-compressed persistence + Backup/Restore/Clear)
-            - Media Transformer (Round video & self-destructing round video, auto-split >59.95s, vignette/plane/watermark overlays, framing crop offsets, audio-to-Opus voice note conversion)
+            - User Info Saver (zlib-compressed persistence + Backup/Restore/Clear, fixed plugin backup null handling)
+            - Media Transformer (Round video & self-destructing round video, auto-split >59.95s, overlays, crop offsets, audio-to-Opus voice note conversion)
+            - Spy Mode Controls (fully synced with AyuMoments Spy Settings, per-chat-type filtering & category-wise clear)
+            - Deleted Dialogs ("Deleted chat" label, optional dimmed rows, hide in forward picker & confirm warning)
           files: dist-apks/*.apk
           draft: false
           prerelease: false
