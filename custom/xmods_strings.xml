@@ -124,15 +124,16 @@
     <!-- Feature 9: Spy Mode Controls -->
     <string name="XModsSectionSpyAndDeleted">Spy Mode &amp; Deleted Chats</string>
     <string name="XModsSpyMode">Spy Mode Controls</string>
-    <string name="XModsSpyTrackSection">Track Read Dates By Chat Type</string>
+    <string name="XModsSpyMasterSection">AyuMoments Tracking (Synced)</string>
+    <string name="XModsSpyTrackSection">Active Chat Types (All Spy Data)</string>
     <string name="xmodsSpyPrivateChats">Private Chats</string>
-    <string name="xmodsSpyPrivateChatsDesc">Record read dates for private and secret chats</string>
+    <string name="xmodsSpyPrivateChatsDesc">Track read dates, last seen, deleted and edited messages in private/secret chats</string>
     <string name="xmodsSpyBots">Bots</string>
-    <string name="xmodsSpyBotsDesc">Record read dates for bot chats</string>
+    <string name="xmodsSpyBotsDesc">Track read dates, last seen, deleted and edited messages in bot chats</string>
     <string name="xmodsSpyGroups">Groups</string>
-    <string name="xmodsSpyGroupsDesc">Record read dates for groups and supergroups</string>
+    <string name="xmodsSpyGroupsDesc">Track read dates, deleted and edited messages in groups and supergroups</string>
     <string name="xmodsSpyChannels">Channels</string>
-    <string name="xmodsSpyChannelsDesc">Record read dates for broadcast channels</string>
+    <string name="xmodsSpyChannelsDesc">Track read dates, deleted and edited messages in broadcast channels</string>
     <string name="XModsSpyClearSection">Clear Saved Spy Data</string>
     <string name="XModsSpyClearPrivate">Clear Private Chats</string>
     <string name="XModsSpyClearBots">Clear Bots</string>
@@ -142,7 +143,8 @@
     <string name="XModsSpyClearLastSeen">Clear Saved Last Seen</string>
     <string name="XModsSpyClearAll">Clear All Spy Data</string>
     <string name="XModsSpyClearConfirm">Delete %1$s (%2$d saved record(s))?</string>
-    <string name="XModsSpyClearAllConfirm">Permanently delete all saved Spy Mode records (%d total)?</string>
+    <string name="XModsSpyClearBreakdown">%1$s (%2$d total)?\n\nRead marks: %3$d\nDeleted messages: %4$d\nEdit history: %5$d\nDeleted dialogs: %6$d\nLast seen: %7$d</string>
+    <string name="XModsSpyClearAllConfirm">Permanently delete all saved Spy Mode &amp; AyuMoments records (%d total)? Regex filters are kept.</string>
     <string name="XModsSpyClearedCount">Cleared %d Spy Mode record(s)</string>
 
     <!-- Feature 10: Deleted Dialogs -->

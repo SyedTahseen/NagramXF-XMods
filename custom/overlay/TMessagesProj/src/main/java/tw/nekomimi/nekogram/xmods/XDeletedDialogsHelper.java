@@ -64,6 +64,11 @@ public final class XDeletedDialogsHelper {
         }
     }
 
+    public static void clearAll() {
+        DELETED_BY_ACCOUNT.clear();
+        CONFIRMED_FORWARD_ONCE.clear();
+    }
+
     public static boolean isDeletedDialog(int account, long dialogId) {
         Set<Long> set = DELETED_BY_ACCOUNT.get(account);
         return set != null && set.contains(dialogId);

@@ -986,7 +986,11 @@ patch_file(
             "    @Query(\"SELECT COUNT(*) FROM SpyMessageRead WHERE userId = :userId AND dialogId = :dialogId\")\n"
             "    int getReadCountForDialog(long userId, long dialogId);\n\n"
             "    @Query(\"SELECT COUNT(*) FROM SpyMessageContentsRead WHERE userId = :userId AND dialogId = :dialogId\")\n"
-            "    int getContentsReadCountForDialog(long userId, long dialogId);\n"
+            "    int getContentsReadCountForDialog(long userId, long dialogId);\n\n"
+            "    @Query(\"SELECT userId FROM SpyLastSeen\")\n"
+            "    List<Long> getLastSeenUserIds();\n\n"
+            "    @Query(\"DELETE FROM SpyLastSeen WHERE userId = :userId\")\n"
+            "    void deleteLastSeenForUser(long userId);\n"
             "}",
         ),
     ],
@@ -997,10 +1001,10 @@ patch_file(
     "TMessagesProj/src/main/java/com/radolyn/ayugram/messages/DeletedDialogService.java",
     [
         (
-            "import XDeletedDialogsHelper",
+            "import XDeletedDialogsHelper and XSpyModeHelper",
             "once",
             "import xyz.nextalone.nagram.NaConfig;",
-            "import tw.nekomimi.nekogram.xmods.XDeletedDialogsHelper;\nimport xyz.nextalone.nagram.NaConfig;",
+            "import tw.nekomimi.nekogram.xmods.XDeletedDialogsHelper;\nimport tw.nekomimi.nekogram.xmods.XSpyModeHelper;\nimport xyz.nextalone.nagram.NaConfig;",
         ),
         (
             "mark deleted dialog on putDialog",
@@ -1048,6 +1052,17 @@ patch_file(
             "        XDeletedDialogsHelper.unmarkDeleted(account, dialogId);\n"
             "        try {",
         ),
+        (
+            "Feature 9: filter saving deleted dialogs by Spy Mode chat type",
+            "once",
+            "    private void saveDeletedDialog(int account, DeletedDialog entity) {\n"
+            "        try {",
+            "    private void saveDeletedDialog(int account, DeletedDialog entity) {\n"
+            "        if (!XSpyModeHelper.shouldTrackDialog(account, entity.dialogId)) {\n"
+            "            return;\n"
+            "        }\n"
+            "        try {",
+        ),
     ],
 )
 
@@ -1083,6 +1098,203 @@ patch_file(
             "                        clearingDialog = MessagesController.getInstance(currentAccount).isClearingDialog(dialog.id);",
             "                        clearingDialog = MessagesController.getInstance(currentAccount).isClearingDialog(dialog.id);\n"
             "                        setAlpha(XDeletedDialogsHelper.shouldDim(currentAccount, dialog.id) ? 0.6f : 1.0f);",
+        ),
+    ],
+)
+
+# 18. DeletedMessageDao.java — Feature 9 (Read-only dialog list & deleteAll for Spy Mode clearing)
+patch_file(
+    "TMessagesProj/src/main/java/com/radolyn/ayugram/database/dao/DeletedMessageDao.java",
+    [
+        (
+            "add getDialogIds and deleteAll queries",
+            "once",
+            "    @Query(\"SELECT DISTINCT mediaPath FROM deletedmessage WHERE mediaPath IS NOT NULL AND mediaPath != '' AND mediaPath != '/'\")\n"
+            "    List<String> getAllMediaPaths();\n"
+            "}",
+            "    @Query(\"SELECT DISTINCT mediaPath FROM deletedmessage WHERE mediaPath IS NOT NULL AND mediaPath != '' AND mediaPath != '/'\")\n"
+            "    List<String> getAllMediaPaths();\n\n"
+            "    @Query(\"SELECT DISTINCT dialogId FROM deletedmessage WHERE userId = :userId\")\n"
+            "    List<Long> getDialogIds(long userId);\n\n"
+            "    @Query(\"DELETE FROM deletedmessage\")\n"
+            "    void deleteAll();\n"
+            "}",
+        ),
+    ],
+)
+
+# 19. EditedMessageDao.java — Feature 9 (Read-only dialog list, countByDialog & deleteAll for Spy Mode clearing)
+patch_file(
+    "TMessagesProj/src/main/java/com/radolyn/ayugram/database/dao/EditedMessageDao.java",
+    [
+        (
+            "add getDialogIds, countByDialog, and deleteAll queries",
+            "once",
+            "    @Query(\"SELECT COUNT(*) FROM editedmessage\")\n"
+            "    int getTotalCount();\n"
+            "}",
+            "    @Query(\"SELECT COUNT(*) FROM editedmessage\")\n"
+            "    int getTotalCount();\n\n"
+            "    @Query(\"SELECT DISTINCT dialogId FROM editedmessage WHERE userId = :userId\")\n"
+            "    List<Long> getDialogIds(long userId);\n\n"
+            "    @Query(\"SELECT COUNT(*) FROM editedmessage WHERE userId = :userId AND dialogId = :dialogId\")\n"
+            "    int countByDialog(long userId, long dialogId);\n\n"
+            "    @Query(\"DELETE FROM editedmessage\")\n"
+            "    void deleteAll();\n"
+            "}",
+        ),
+    ],
+)
+
+# 20. LastSeenHelper.java — Feature 9 (Filter saved last seen by chat type & expose cache clear helpers)
+patch_file(
+    "TMessagesProj/src/main/java/com/radolyn/ayugram/utils/LastSeenHelper.java",
+    [
+        (
+            "import XSpyModeHelper",
+            "once",
+            "import xyz.nextalone.nagram.NaConfig;",
+            "import tw.nekomimi.nekogram.xmods.XSpyModeHelper;\nimport xyz.nextalone.nagram.NaConfig;",
+        ),
+        (
+            "filter saveLastSeen by Spy Mode chat type",
+            "once",
+            "    public static void saveLastSeen(int currentAccount, long userId, int timestamp) {\n"
+            "        if (!NaConfig.INSTANCE.getSaveLocalLastSeen().Bool() || timestamp < MIN_LAST_SEEN_TIMESTAMP) {",
+            "    public static void saveLastSeen(int currentAccount, long userId, int timestamp) {\n"
+            "        if (!NaConfig.INSTANCE.getSaveLocalLastSeen().Bool() || !XSpyModeHelper.shouldTrackDialog(currentAccount, userId) || timestamp < MIN_LAST_SEEN_TIMESTAMP) {",
+        ),
+        (
+            "add xRemoveUsers and xClearAll cache helpers",
+            "once",
+            "    public static void saveLastSeen(long userId, int timestamp) {",
+            "    public static void xRemoveUsers(java.util.List<Long> userIds) {\n"
+            "        if (userIds == null || userIds.isEmpty()) return;\n"
+            "        synchronized (cache) {\n"
+            "            for (Long id : userIds) {\n"
+            "                if (id != null) cache.delete(id);\n"
+            "            }\n"
+            "        }\n"
+            "        synchronized (pending) {\n"
+            "            for (Long id : userIds) {\n"
+            "                if (id != null) pending.delete(id);\n"
+            "            }\n"
+            "        }\n"
+            "    }\n\n"
+            "    public static void xClearAll() {\n"
+            "        synchronized (cache) { cache.clear(); }\n"
+            "        synchronized (pending) { pending.clear(); }\n"
+            "    }\n\n"
+            "    public static void saveLastSeen(long userId, int timestamp) {",
+        ),
+    ],
+)
+
+# 21. AyuSavePreferences.java — Feature 9 (Filter deleted messages & edit history by Spy Mode chat type)
+patch_file(
+    "TMessagesProj/src/main/java/com/radolyn/ayugram/messages/AyuSavePreferences.java",
+    [
+        (
+            "import XSpyModeHelper",
+            "once",
+            "import xyz.nextalone.nagram.NaConfig;",
+            "import tw.nekomimi.nekogram.xmods.XSpyModeHelper;\nimport xyz.nextalone.nagram.NaConfig;",
+        ),
+        (
+            "filter saveDeletedMessageFor by Spy Mode chat type",
+            "once",
+            "    public static boolean saveDeletedMessageFor(int accountId, long dialogId, long userId) {\n"
+            "        if (!NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {\n"
+            "            return false;\n"
+            "        }",
+            "    public static boolean saveDeletedMessageFor(int accountId, long dialogId, long userId) {\n"
+            "        if (!NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool() || !XSpyModeHelper.shouldTrackDialog(accountId, dialogId)) {\n"
+            "            return false;\n"
+            "        }",
+        ),
+        (
+            "filter saveEditedMessageFor by Spy Mode chat type",
+            "once",
+            "    public static boolean saveEditedMessageFor(int accountId, long dialogId, long userId) {\n"
+            "        if (!NaConfig.INSTANCE.getEnableSaveEditsHistory().Bool()) {\n"
+            "            return false;\n"
+            "        }",
+            "    public static boolean saveEditedMessageFor(int accountId, long dialogId, long userId) {\n"
+            "        if (!NaConfig.INSTANCE.getEnableSaveEditsHistory().Bool() || !XSpyModeHelper.shouldTrackDialog(accountId, dialogId)) {\n"
+            "            return false;\n"
+            "        }",
+        ),
+    ],
+)
+
+# 22. NekoAyuSpySettingsActivity.java — Feature 9 (Link AyuMoments -> Spy Settings to X-Mods Spy Mode Controls & refresh stats on resume)
+patch_file(
+    "TMessagesProj/src/main/java/tw/nekomimi/nekogram/settings/NekoAyuSpySettingsActivity.java",
+    [
+        (
+            "import XModsSpyModeActivity",
+            "once",
+            "import tw.nekomimi.nekogram.helpers.AppRestartHelper;",
+            "import tw.nekomimi.nekogram.helpers.AppRestartHelper;\nimport tw.nekomimi.nekogram.xmods.XModsSpyModeActivity;",
+        ),
+        (
+            "add xModsSpyControlsRow above clearDataRow",
+            "once",
+            "    private final AbstractConfigCell clearDataRow = cellGroup.appendCell(new ConfigCellCustom(\"ClearSavedDataRow\", CellGroup.ITEM_TYPE_TEXT_CHECK_ICON, true, R.string.ClearSavedMessageData));",
+            "    private final AbstractConfigCell xModsSpyControlsRow = cellGroup.appendCell(new ConfigCellCustom(\"XModsSpyMode\", CellGroup.ITEM_TYPE_TEXT_CHECK_ICON, true, R.string.XModsSpyMode));\n"
+            "    private final AbstractConfigCell clearDataRow = cellGroup.appendCell(new ConfigCellCustom(\"ClearSavedDataRow\", CellGroup.ITEM_TYPE_TEXT_CHECK_ICON, true, R.string.ClearSavedMessageData));",
+        ),
+        (
+            "refresh stats on resume",
+            "once",
+            "    @Override\n"
+            "    public boolean onFragmentCreate() {\n"
+            "        calculateTotalDeviceSize();\n"
+            "        super.onFragmentCreate();\n"
+            "        AyuData.loadSizes(this::refreshAyuDataSize);\n"
+            "        loadStats();\n"
+            "        return true;\n"
+            "    }",
+            "    @Override\n"
+            "    public boolean onFragmentCreate() {\n"
+            "        calculateTotalDeviceSize();\n"
+            "        super.onFragmentCreate();\n"
+            "        AyuData.loadSizes(this::refreshAyuDataSize);\n"
+            "        loadStats();\n"
+            "        return true;\n"
+            "    }\n\n"
+            "    @Override\n"
+            "    public void onResume() {\n"
+            "        super.onResume();\n"
+            "        AyuData.loadSizes(this::refreshAyuDataSize);\n"
+            "        loadStats();\n"
+            "    }",
+        ),
+        (
+            "handle xModsSpyControlsRow click",
+            "once",
+            "        if (position == cellGroup.rows.indexOf(clearDataRow)) {\n"
+            "            showClearSavedDataDialog();\n"
+            "            return;\n"
+            "        }",
+            "        if (position == cellGroup.rows.indexOf(xModsSpyControlsRow)) {\n"
+            "            presentFragment(new XModsSpyModeActivity());\n"
+            "            return;\n"
+            "        }\n"
+            "        if (position == cellGroup.rows.indexOf(clearDataRow)) {\n"
+            "            showClearSavedDataDialog();\n"
+            "            return;\n"
+            "        }",
+        ),
+        (
+            "bind xModsSpyControlsRow view",
+            "once",
+            "            } else if (row == clearDataRow) {",
+            "            } else if (row == xModsSpyControlsRow) {\n"
+            "                TextCell textCell = (TextCell) holder.itemView;\n"
+            "                textCell.setTextAndIcon(getString(R.string.XModsSpyMode), R.drawable.baseline_tune_24, true);\n"
+            "                textCell.setColors(Theme.key_windowBackgroundWhiteGrayIcon, Theme.key_windowBackgroundWhiteBlackText);\n"
+            "            } else if (row == clearDataRow) {",
         ),
     ],
 )

@@ -1,8 +1,15 @@
 package tw.nekomimi.nekogram.xmods;
 
 import com.radolyn.ayugram.database.AyuData;
+import com.radolyn.ayugram.database.dao.DeletedDialogDao;
+import com.radolyn.ayugram.database.dao.DeletedMessageDao;
+import com.radolyn.ayugram.database.dao.EditedMessageDao;
 import com.radolyn.ayugram.database.dao.SpyDao;
+import com.radolyn.ayugram.database.entities.DeletedDialog;
+import com.radolyn.ayugram.messages.AyuMessagesController;
+import com.radolyn.ayugram.messages.DeletedDialogService;
 import com.radolyn.ayugram.utils.AyuQueues;
+import com.radolyn.ayugram.utils.LastSeenHelper;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ChatObject;
@@ -10,9 +17,11 @@ import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
+import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -28,27 +37,39 @@ public final class XSpyModeHelper {
     private XSpyModeHelper() {
     }
 
-    public static final class CategoryStats {
-        public int privateCount;
-        public int botCount;
-        public int groupCount;
-        public int channelCount;
-        public int unknownCount;
+    public static final class CategoryBreakdown {
+        public int readCount;
+        public int deletedMsgsCount;
+        public int editedMsgsCount;
+        public int deletedDialogsCount;
         public int lastSeenCount;
 
-        public int getTotalReadCount() {
-            return privateCount + botCount + groupCount + channelCount + unknownCount;
+        public int total() {
+            return readCount + deletedMsgsCount + editedMsgsCount + deletedDialogsCount + lastSeenCount;
+        }
+    }
+
+    public static final class CategoryStats {
+        public final CategoryBreakdown priv = new CategoryBreakdown();
+        public final CategoryBreakdown bots = new CategoryBreakdown();
+        public final CategoryBreakdown groups = new CategoryBreakdown();
+        public final CategoryBreakdown channels = new CategoryBreakdown();
+        public final CategoryBreakdown unknown = new CategoryBreakdown();
+        public int lastSeenTotal;
+
+        public CategoryBreakdown getForCategory(int category) {
+            return switch (category) {
+                case CATEGORY_PRIVATE -> priv;
+                case CATEGORY_BOT -> bots;
+                case CATEGORY_GROUP -> groups;
+                case CATEGORY_CHANNEL -> channels;
+                case CATEGORY_UNKNOWN -> unknown;
+                default -> new CategoryBreakdown();
+            };
         }
 
-        public int getCountForCategory(int category) {
-            return switch (category) {
-                case CATEGORY_PRIVATE -> privateCount;
-                case CATEGORY_BOT -> botCount;
-                case CATEGORY_GROUP -> groupCount;
-                case CATEGORY_CHANNEL -> channelCount;
-                case CATEGORY_UNKNOWN -> unknownCount;
-                default -> 0;
-            };
+        public int getTotalAll() {
+            return priv.total() + bots.total() + groups.total() + channels.total() + unknown.total();
         }
     }
 
@@ -121,25 +142,64 @@ public final class XSpyModeHelper {
         AyuQueues.spyQueue.postRunnable(() -> {
             CategoryStats stats = new CategoryStats();
             try {
-                SpyDao dao = AyuData.getSpyDao();
-                if (dao != null) {
-                    Set<Long> dialogIds = collectDialogIds(dao, selfUserId);
-                    for (Long dialogId : dialogIds) {
-                        int count = dao.getReadCountForDialog(selfUserId, dialogId)
-                                + dao.getContentsReadCountForDialog(selfUserId, dialogId);
-                        if (count <= 0) {
-                            continue;
-                        }
-                        int cat = classifyDialog(account, dialogId, true);
-                        switch (cat) {
-                            case CATEGORY_PRIVATE -> stats.privateCount += count;
-                            case CATEGORY_BOT -> stats.botCount += count;
-                            case CATEGORY_GROUP -> stats.groupCount += count;
-                            case CATEGORY_CHANNEL -> stats.channelCount += count;
-                            default -> stats.unknownCount += count;
+                SpyDao spyDao = AyuData.getSpyDao();
+                DeletedMessageDao deletedDao = AyuData.getDeletedMessageDao();
+                EditedMessageDao editedDao = AyuData.getEditedMessageDao();
+                DeletedDialogDao dialogDao = AyuData.getDeletedDialogDao();
+
+                Set<Long> dialogIds = new HashSet<>();
+                if (spyDao != null) {
+                    addAll(dialogIds, spyDao.getReadDialogIds(selfUserId));
+                    addAll(dialogIds, spyDao.getContentsReadDialogIds(selfUserId));
+                }
+                if (deletedDao != null) {
+                    addAll(dialogIds, deletedDao.getDialogIds(selfUserId));
+                }
+                if (editedDao != null) {
+                    addAll(dialogIds, editedDao.getDialogIds(selfUserId));
+                }
+                Set<Long> deletedDialogIds = new HashSet<>();
+                if (dialogDao != null) {
+                    List<DeletedDialog> allDialogs = dialogDao.getAll(selfUserId);
+                    if (allDialogs != null) {
+                        for (DeletedDialog d : allDialogs) {
+                            if (d != null) {
+                                deletedDialogIds.add(d.dialogId);
+                                dialogIds.add(d.dialogId);
+                            }
                         }
                     }
-                    stats.lastSeenCount = dao.getLastSeenCount();
+                }
+
+                for (Long dialogId : dialogIds) {
+                    if (dialogId == null) continue;
+                    int cat = classifyDialog(account, dialogId, true);
+                    CategoryBreakdown bucket = stats.getForCategory(cat);
+                    if (spyDao != null) {
+                        bucket.readCount += spyDao.getReadCountForDialog(selfUserId, dialogId)
+                                + spyDao.getContentsReadCountForDialog(selfUserId, dialogId);
+                    }
+                    if (deletedDao != null) {
+                        bucket.deletedMsgsCount += deletedDao.countByDialog(selfUserId, dialogId);
+                    }
+                    if (editedDao != null) {
+                        bucket.editedMsgsCount += editedDao.countByDialog(selfUserId, dialogId);
+                    }
+                    if (deletedDialogIds.contains(dialogId)) {
+                        bucket.deletedDialogsCount += 1;
+                    }
+                }
+
+                if (spyDao != null) {
+                    List<Long> lastSeenUsers = spyDao.getLastSeenUserIds();
+                    if (lastSeenUsers != null) {
+                        stats.lastSeenTotal = lastSeenUsers.size();
+                        for (Long uid : lastSeenUsers) {
+                            if (uid == null) continue;
+                            int cat = classifyDialog(account, uid, true);
+                            stats.getForCategory(cat).lastSeenCount += 1;
+                        }
+                    }
                 }
             } catch (Throwable e) {
                 FileLog.e("XMods Spy loadStatsAsync", e);
@@ -154,28 +214,94 @@ public final class XSpyModeHelper {
         long selfUserId = UserConfig.getInstance(account).getClientUserId();
         AyuQueues.spyQueue.postRunnable(() -> {
             int removed = 0;
+            boolean touchedDialogs = false;
             try {
-                SpyDao dao = AyuData.getSpyDao();
-                if (dao != null) {
-                    Set<Long> dialogIds = collectDialogIds(dao, selfUserId);
-                    for (Long dialogId : dialogIds) {
-                        if (classifyDialog(account, dialogId, true) != category) {
-                            continue;
+                SpyDao spyDao = AyuData.getSpyDao();
+                DeletedMessageDao deletedDao = AyuData.getDeletedMessageDao();
+                EditedMessageDao editedDao = AyuData.getEditedMessageDao();
+                DeletedDialogDao dialogDao = AyuData.getDeletedDialogDao();
+                DeletedDialogService dialogService = AyuMessagesController.getInstance().getDeletedDialogService();
+
+                Set<Long> dialogIds = new HashSet<>();
+                if (spyDao != null) {
+                    addAll(dialogIds, spyDao.getReadDialogIds(selfUserId));
+                    addAll(dialogIds, spyDao.getContentsReadDialogIds(selfUserId));
+                }
+                if (deletedDao != null) {
+                    addAll(dialogIds, deletedDao.getDialogIds(selfUserId));
+                }
+                if (editedDao != null) {
+                    addAll(dialogIds, editedDao.getDialogIds(selfUserId));
+                }
+                Set<Long> deletedDialogIds = new HashSet<>();
+                if (dialogDao != null) {
+                    List<DeletedDialog> allDialogs = dialogDao.getAll(selfUserId);
+                    if (allDialogs != null) {
+                        for (DeletedDialog d : allDialogs) {
+                            if (d != null) {
+                                deletedDialogIds.add(d.dialogId);
+                                dialogIds.add(d.dialogId);
+                            }
                         }
-                        int count = dao.getReadCountForDialog(selfUserId, dialogId)
-                                + dao.getContentsReadCountForDialog(selfUserId, dialogId);
-                        dao.deleteForDialog(selfUserId, dialogId);
-                        dao.deleteContentsForDialog(selfUserId, dialogId);
-                        removed += count;
+                    }
+                }
+
+                for (Long dialogId : dialogIds) {
+                    if (dialogId == null || classifyDialog(account, dialogId, true) != category) {
+                        continue;
+                    }
+                    if (spyDao != null) {
+                        removed += spyDao.getReadCountForDialog(selfUserId, dialogId)
+                                + spyDao.getContentsReadCountForDialog(selfUserId, dialogId);
+                        spyDao.deleteForDialog(selfUserId, dialogId);
+                        spyDao.deleteContentsForDialog(selfUserId, dialogId);
+                    }
+                    if (deletedDao != null) {
+                        removed += deletedDao.countByDialog(selfUserId, dialogId);
+                        deletedDao.delete(selfUserId, dialogId);
+                        dialogService.removeLastMessages(account, dialogId, 0);
+                        touchedDialogs = true;
+                    }
+                    if (editedDao != null) {
+                        removed += editedDao.countByDialog(selfUserId, dialogId);
+                        editedDao.delete(selfUserId, dialogId);
+                    }
+                    if (dialogDao != null && deletedDialogIds.contains(dialogId)) {
+                        removed += 1;
+                        dialogService.deleteDialogRecord(account, selfUserId, dialogId);
+                        touchedDialogs = true;
+                    }
+                }
+
+                if (spyDao != null) {
+                    List<Long> lastSeenUsers = spyDao.getLastSeenUserIds();
+                    if (lastSeenUsers != null && !lastSeenUsers.isEmpty()) {
+                        ArrayList<Long> removedUsers = new ArrayList<>();
+                        for (Long uid : lastSeenUsers) {
+                            if (uid != null && classifyDialog(account, uid, true) == category) {
+                                spyDao.deleteLastSeenForUser(uid);
+                                removedUsers.add(uid);
+                                removed += 1;
+                            }
+                        }
+                        if (!removedUsers.isEmpty()) {
+                            LastSeenHelper.xRemoveUsers(removedUsers);
+                        }
                     }
                 }
             } catch (Throwable e) {
                 FileLog.e("XMods Spy clearCategoryAsync", e);
             }
             final int totalRemoved = removed;
-            if (callback != null) {
-                AndroidUtilities.runOnUIThread(() -> callback.onDone(totalRemoved));
-            }
+            final boolean reloadDialogs = touchedDialogs;
+            AndroidUtilities.runOnUIThread(() -> {
+                if (reloadDialogs) {
+                    NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.dialogsNeedReload);
+                }
+                if (callback != null) {
+                    callback.onDone(totalRemoved);
+                }
+            });
         });
     }
 
@@ -183,11 +309,12 @@ public final class XSpyModeHelper {
         AyuQueues.spyQueue.postRunnable(() -> {
             int removed = 0;
             try {
-                SpyDao dao = AyuData.getSpyDao();
-                if (dao != null) {
-                    removed = dao.getLastSeenCount();
-                    dao.deleteAllLastSeen();
+                SpyDao spyDao = AyuData.getSpyDao();
+                if (spyDao != null) {
+                    removed = spyDao.getLastSeenCount();
+                    spyDao.deleteAllLastSeen();
                 }
+                LastSeenHelper.xClearAll();
             } catch (Throwable e) {
                 FileLog.e("XMods Spy clearLastSeenAsync", e);
             }
@@ -198,37 +325,50 @@ public final class XSpyModeHelper {
         });
     }
 
-    public static void clearAllSpyDataAsync(ClearCallback callback) {
+    public static void clearAllSpyDataAsync(int account, ClearCallback callback) {
         AyuQueues.spyQueue.postRunnable(() -> {
             int removed = 0;
             try {
-                SpyDao dao = AyuData.getSpyDao();
-                if (dao != null) {
-                    removed = dao.getReadCount() + dao.getContentsReadCount() + dao.getLastSeenCount();
-                    dao.deleteAll();
-                    dao.deleteAllContents();
-                    dao.deleteAllLastSeen();
+                SpyDao spyDao = AyuData.getSpyDao();
+                DeletedMessageDao deletedDao = AyuData.getDeletedMessageDao();
+                EditedMessageDao editedDao = AyuData.getEditedMessageDao();
+                DeletedDialogDao dialogDao = AyuData.getDeletedDialogDao();
+                if (spyDao != null) {
+                    removed += spyDao.getReadCount() + spyDao.getContentsReadCount() + spyDao.getLastSeenCount();
+                    spyDao.deleteAll();
+                    spyDao.deleteAllContents();
+                    spyDao.deleteAllLastSeen();
                 }
+                if (deletedDao != null) {
+                    removed += deletedDao.getTotalCount();
+                    deletedDao.deleteAll();
+                }
+                if (editedDao != null) {
+                    removed += editedDao.getTotalCount();
+                    editedDao.deleteAll();
+                }
+                if (dialogDao != null) {
+                    removed += dialogDao.getDeletedCount();
+                    dialogDao.deleteAll();
+                }
+                XDeletedDialogsHelper.clearAll();
+                LastSeenHelper.xClearAll();
             } catch (Throwable e) {
                 FileLog.e("XMods Spy clearAllSpyDataAsync", e);
             }
             final int totalRemoved = removed;
-            if (callback != null) {
-                AndroidUtilities.runOnUIThread(() -> callback.onDone(totalRemoved));
-            }
+            AndroidUtilities.runOnUIThread(() -> {
+                NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.dialogsNeedReload);
+                if (callback != null) {
+                    callback.onDone(totalRemoved);
+                }
+            });
         });
     }
 
-    private static Set<Long> collectDialogIds(SpyDao dao, long selfUserId) {
-        Set<Long> dialogIds = new HashSet<>();
-        List<Long> readIds = dao.getReadDialogIds(selfUserId);
-        if (readIds != null) {
-            dialogIds.addAll(readIds);
+    private static void addAll(Set<Long> target, List<Long> items) {
+        if (items != null) {
+            target.addAll(items);
         }
-        List<Long> contentsIds = dao.getContentsReadDialogIds(selfUserId);
-        if (contentsIds != null) {
-            dialogIds.addAll(contentsIds);
-        }
-        return dialogIds;
     }
 }

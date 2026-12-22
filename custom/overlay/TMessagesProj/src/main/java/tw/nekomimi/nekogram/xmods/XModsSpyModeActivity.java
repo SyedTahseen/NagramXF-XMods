@@ -24,6 +24,7 @@ import tw.nekomimi.nekogram.config.cell.ConfigCellHeader;
 import tw.nekomimi.nekogram.config.cell.ConfigCellText;
 import tw.nekomimi.nekogram.config.cell.ConfigCellTextCheck;
 import tw.nekomimi.nekogram.settings.BaseNekoXSettingsActivity;
+import xyz.nextalone.nagram.NaConfig;
 
 @SuppressLint("NotifyDataSetChanged")
 public class XModsSpyModeActivity extends BaseNekoXSettingsActivity {
@@ -33,6 +34,15 @@ public class XModsSpyModeActivity extends BaseNekoXSettingsActivity {
     private XSpyModeHelper.CategoryStats stats = new XSpyModeHelper.CategoryStats();
     private boolean statsLoaded = false;
 
+    // Master switches synced directly with AyuMoments -> Spy Settings (NaConfig)
+    private final AbstractConfigCell headerMaster = cellGroup.appendCell(new ConfigCellHeader(getString(R.string.XModsSpyMasterSection)));
+    private final AbstractConfigCell saveLastSeenRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getSaveLocalLastSeen()));
+    private final AbstractConfigCell saveReadDateRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getSaveReadDate()));
+    private final AbstractConfigCell saveDeletedRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getEnableSaveDeletedMessages()));
+    private final AbstractConfigCell saveEditsRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getEnableSaveEditsHistory()));
+    private final AbstractConfigCell dividerMaster = cellGroup.appendCell(new ConfigCellDivider());
+
+    // Granular chat-type filters applied across ALL AyuMoments Spy features above
     private final AbstractConfigCell headerFilters = cellGroup.appendCell(new ConfigCellHeader(getString(R.string.XModsSpyTrackSection)));
     private final AbstractConfigCell privateToggleRow = cellGroup.appendCell(new ConfigCellTextCheck(XModsConfig.spyPrivateChats, getString(R.string.xmodsSpyPrivateChatsDesc)));
     private final AbstractConfigCell botsToggleRow = cellGroup.appendCell(new ConfigCellTextCheck(XModsConfig.spyBots, getString(R.string.xmodsSpyBotsDesc)));
@@ -40,6 +50,7 @@ public class XModsSpyModeActivity extends BaseNekoXSettingsActivity {
     private final AbstractConfigCell channelsToggleRow = cellGroup.appendCell(new ConfigCellTextCheck(XModsConfig.spyChannels, getString(R.string.xmodsSpyChannelsDesc)));
     private final AbstractConfigCell dividerFilters = cellGroup.appendCell(new ConfigCellDivider());
 
+    // Category-wise clear across ALL AyuMoments tables (preserves RegexFilter rules)
     private final AbstractConfigCell headerClear = cellGroup.appendCell(new ConfigCellHeader(getString(R.string.XModsSpyClearSection)));
     private final AbstractConfigCell clearPrivateRow = cellGroup.appendCell(new ConfigCellText("XModsSpyClearPrivate", () -> confirmClearCategory(XSpyModeHelper.CATEGORY_PRIVATE, R.string.XModsSpyClearPrivate)) {
         @Override
@@ -149,11 +160,21 @@ public class XModsSpyModeActivity extends BaseNekoXSettingsActivity {
     private void confirmClearCategory(int category, int titleRes) {
         Context context = getParentActivity();
         if (context == null) return;
-        int count = stats.getCountForCategory(category);
+        XSpyModeHelper.CategoryBreakdown b = stats.getForCategory(category);
         String label = getString(titleRes);
+        String message = LocaleController.formatString(
+                R.string.XModsSpyClearBreakdown,
+                label,
+                b.total(),
+                b.readCount,
+                b.deletedMsgsCount,
+                b.editedMsgsCount,
+                b.deletedDialogsCount,
+                b.lastSeenCount
+        );
         AlertDialog.Builder builder = new AlertDialog.Builder(context, resourceProvider);
         builder.setTitle(label);
-        builder.setMessage(LocaleController.formatString(R.string.XModsSpyClearConfirm, label, count));
+        builder.setMessage(message);
         builder.setPositiveButton(getString(R.string.OK), (d, w) -> XSpyModeHelper.clearCategoryAsync(currentAccount, category, cleared -> {
             if (isFinishing()) return;
             BulletinFactory.of(this).createSimpleBulletin(
@@ -172,7 +193,7 @@ public class XModsSpyModeActivity extends BaseNekoXSettingsActivity {
         String label = getString(R.string.XModsSpyClearLastSeen);
         AlertDialog.Builder builder = new AlertDialog.Builder(context, resourceProvider);
         builder.setTitle(label);
-        builder.setMessage(LocaleController.formatString(R.string.XModsSpyClearConfirm, label, stats.lastSeenCount));
+        builder.setMessage(LocaleController.formatString(R.string.XModsSpyClearConfirm, label, stats.lastSeenTotal));
         builder.setPositiveButton(getString(R.string.OK), (d, w) -> XSpyModeHelper.clearLastSeenAsync(cleared -> {
             if (isFinishing()) return;
             BulletinFactory.of(this).createSimpleBulletin(
@@ -188,11 +209,11 @@ public class XModsSpyModeActivity extends BaseNekoXSettingsActivity {
     private void confirmClearAll() {
         Context context = getParentActivity();
         if (context == null) return;
-        int total = stats.getTotalReadCount() + stats.lastSeenCount;
+        int total = stats.getTotalAll();
         AlertDialog.Builder builder = new AlertDialog.Builder(context, resourceProvider);
         builder.setTitle(getString(R.string.XModsSpyClearAll));
         builder.setMessage(LocaleController.formatString(R.string.XModsSpyClearAllConfirm, total));
-        builder.setPositiveButton(getString(R.string.OK), (d, w) -> XSpyModeHelper.clearAllSpyDataAsync(cleared -> {
+        builder.setPositiveButton(getString(R.string.OK), (d, w) -> XSpyModeHelper.clearAllSpyDataAsync(currentAccount, cleared -> {
             if (isFinishing()) return;
             BulletinFactory.of(this).createSimpleBulletin(
                     R.raw.info,
@@ -219,10 +240,9 @@ public class XModsSpyModeActivity extends BaseNekoXSettingsActivity {
             AbstractConfigCell cell = cellGroup.rows.get(position);
             if (holder.itemView instanceof TextSettingsCell tsc) {
                 if (cell == clearAllRow) {
-                    int total = stats.getTotalReadCount() + stats.lastSeenCount;
                     tsc.setTextAndValue(
                             getString(R.string.XModsSpyClearAll),
-                            statsLoaded ? String.valueOf(total) : "...",
+                            statsLoaded ? String.valueOf(stats.getTotalAll()) : "...",
                             cellGroup.needSetDivider(cell)
                     );
                     tsc.setTextColor(Theme.getColor(Theme.key_text_RedRegular, resourceProvider));
@@ -232,22 +252,22 @@ public class XModsSpyModeActivity extends BaseNekoXSettingsActivity {
                     String title = null;
                     if (cell == clearPrivateRow) {
                         title = getString(R.string.XModsSpyClearPrivate);
-                        if (statsLoaded) value = String.valueOf(stats.privateCount);
+                        if (statsLoaded) value = String.valueOf(stats.priv.total());
                     } else if (cell == clearBotsRow) {
                         title = getString(R.string.XModsSpyClearBots);
-                        if (statsLoaded) value = String.valueOf(stats.botCount);
+                        if (statsLoaded) value = String.valueOf(stats.bots.total());
                     } else if (cell == clearGroupsRow) {
                         title = getString(R.string.XModsSpyClearGroups);
-                        if (statsLoaded) value = String.valueOf(stats.groupCount);
+                        if (statsLoaded) value = String.valueOf(stats.groups.total());
                     } else if (cell == clearChannelsRow) {
                         title = getString(R.string.XModsSpyClearChannels);
-                        if (statsLoaded) value = String.valueOf(stats.channelCount);
+                        if (statsLoaded) value = String.valueOf(stats.channels.total());
                     } else if (cell == clearUnknownRow) {
                         title = getString(R.string.XModsSpyClearUnknown);
-                        if (statsLoaded) value = String.valueOf(stats.unknownCount);
+                        if (statsLoaded) value = String.valueOf(stats.unknown.total());
                     } else if (cell == clearLastSeenRow) {
                         title = getString(R.string.XModsSpyClearLastSeen);
-                        if (statsLoaded) value = String.valueOf(stats.lastSeenCount);
+                        if (statsLoaded) value = String.valueOf(stats.lastSeenTotal);
                     }
                     if (title != null) {
                         tsc.setTextAndValue(title, value, cellGroup.needSetDivider(cell));
