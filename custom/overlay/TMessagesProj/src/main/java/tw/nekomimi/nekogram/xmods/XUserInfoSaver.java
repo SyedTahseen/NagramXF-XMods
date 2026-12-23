@@ -343,31 +343,13 @@ public class XUserInfoSaver {
             return null;
         }
         TLRPC.TL_peerSettings s = new TLRPC.TL_peerSettings();
-        s.flags = o.optInt("flags", 0);
-        s.report_spam = o.optBoolean("report_spam", false);
-        s.add_contact = o.optBoolean("add_contact", false);
-        s.block_contact = o.optBoolean("block_contact", false);
-        s.share_contact = o.optBoolean("share_contact", false);
-        s.need_contacts_exception = o.optBoolean("need_contacts_exception", false);
-        s.report_geo = o.optBoolean("report_geo", false);
-        s.autoarchived = o.optBoolean("autoarchived", false);
-        s.invite_members = o.optBoolean("invite_members", false);
-        s.request_chat_broadcast = o.optBoolean("request_chat_broadcast", false);
-        s.geo_distance = o.optInt("geo_distance", 0);
-        s.request_chat_title = optNullableString(o, "request_chat_title");
-        s.request_chat_date = o.optInt("request_chat_date", 0);
-        s.business_bot_paused = o.optBoolean("business_bot_paused", false);
-        s.business_bot_can_reply = o.optBoolean("business_bot_can_reply", false);
-        s.business_bot_id = o.optLong("business_bot_id", 0);
-        s.business_bot_manage_url = optNullableString(o, "business_bot_manage_url");
-        s.charge_paid_message_stars = o.optLong("charge_paid_message_stars", 0);
         s.registration_month = optNullableString(o, "registration_month");
         s.phone_country = optNullableString(o, "phone_country");
         s.name_change_date = o.optInt("name_change_date", 0);
         s.photo_change_date = o.optInt("photo_change_date", 0);
-        s.bot_inviter_id = o.optLong("bot_inviter_id", 0);
-        s.bot_owner_id = o.optLong("bot_owner_id", 0);
-        s.spam = o.optBoolean("spam", false);
+        if (s.registration_month == null && s.phone_country == null && s.name_change_date == 0 && s.photo_change_date == 0) {
+            return null;
+        }
         return s;
     }
 

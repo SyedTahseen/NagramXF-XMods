@@ -1,12 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="XMods">X-Mods</string>
-    <string name="XModsSummary">Native custom enhancements integrated into N-Settings</string>
     <string name="XModsReset">Reset X-Mods Settings</string>
     <string name="XModsResetConfirm">Reset all X-Mods settings to their default values?</string>
     <string name="XModsResetDone">X-Mods settings reset to defaults</string>
 
-    <!-- Sections -->
     <string name="XModsSectionGeneral">Chats &amp; Interface</string>
     <string name="XModsSectionContacts">Contacts &amp; Profiles</string>
     <string name="XModsSectionForwarding">Delay Forward</string>
@@ -14,18 +12,12 @@
     <string name="XModsSectionUserInfo">User Info Saver</string>
     <string name="XModsSectionMediaTransformer">Media Transformer</string>
 
-    <!-- Feature 1: Add to Folder All Tabs -->
     <string name="xmodsAddToFolderAllTabs">Add to Folder in All Tabs</string>
     <string name="xmodsAddToFolderAllTabsDesc">Show Add to Folder in multi-select bar across all folder tabs</string>
 
-    <!-- Feature 2: Story Counter & Classic Stories Header -->
     <string name="xmodsClassicStoriesHeader">Classic Stories Header</string>
     <string name="xmodsClassicStoriesHeaderDesc">Show total stories count next to avatars instead of app name (older style)</string>
-    <string name="xmodsStoryCounterHeader">Story Counter in Header</string>
-    <string name="xmodsStoryCounterHeaderDesc">Display active stories count in the home chat list subtitle (when Classic is off)</string>
-    <string name="XModsStoriesCount">Stories: %d</string>
 
-    <!-- Feature 3: No Calls -->
     <string name="xmodsNoCallsBlockPrivate">Block Private Calls</string>
     <string name="xmodsNoCallsBlockPrivateDesc">Drop incoming and outgoing private call signaling</string>
     <string name="xmodsNoCallsBlockGroup">Block Group Video Chats</string>
@@ -38,7 +30,6 @@
     <string name="XModsCallBlockedPrivate">Private calls are disabled in X-Mods</string>
     <string name="XModsCallBlockedGroup">Group calls are disabled in X-Mods</string>
 
-    <!-- Feature 4: Delay Forward -->
     <string name="xmodsDelayForwardEnabled">Enable Delay Forward</string>
     <string name="xmodsDelayForwardEnabledDesc">Adds Delay Forward option to the message menu</string>
     <string name="xmodsDelayForwardSeconds">Delay Between Chats (sec)</string>
@@ -46,7 +37,6 @@
     <string name="XModsDelayForwardScheduled">Scheduled %1$d chat(s), 1 every %2$d sec</string>
     <string name="XModsDelayForwardDone">Forwarded to %d chat(s)</string>
 
-    <!-- Feature 5: Contact Status & Name in Chat -->
     <string name="xmodsAlwaysShowNameInChat">Always Show Name in Chat Header</string>
     <string name="xmodsAlwaysShowNameInChatDesc">Show user\'s name instead of phone number in chat top bar</string>
     <string name="xmodsContactStatusMutual">Show Mutual Contact Status</string>
@@ -56,10 +46,11 @@
     <string name="XModsMutualValue">Mutual</string>
     <string name="XModsMutualLabel">Contact status</string>
 
-    <!-- Feature 6: Delete Own Messages -->
-    <string name="xmodsMsgsDeleterEnabled">Delete Own Messages by Type</string>
-    <string name="xmodsMsgsDeleterEnabledDesc">Adds categorized own-message deleter in chat header menu</string>
-    <string name="XModsDeleteOwnMsgs">Delete Own Messages</string>
+    <string name="xmodsMsgsDeleterEnabled">Enhanced Delete Own Messages</string>
+    <string name="xmodsMsgsDeleterEnabledDesc">Adds private chats, message types and a local copy option to Delete own messages</string>
+    <string name="XModsDelTypeRow">Message type</string>
+    <string name="XModsDelKeepCopy">Keep a local copy</string>
+    <string name="XModsDelPrivateAlert">Delete your messages in this chat for both sides?</string>
     <string name="XModsDeleteSelectCategory">Select messages to delete</string>
     <string name="XModsDelCatAll">All messages</string>
     <string name="XModsDelCatMedia">All media</string>
@@ -69,17 +60,7 @@
     <string name="XModsDelCatVideoNote">Video notes (rounds)</string>
     <string name="XModsDelCatFile">Files &amp; documents</string>
     <string name="XModsDelCatVideoGif">Videos &amp; GIFs</string>
-    <string name="XModsDeleteConfirmTitle">Confirm deletion</string>
-    <string name="XModsDeleteConfirmMessage">Search and permanently delete all your \"%s\" in this chat?</string>
-    <string name="XModsDeleteBtnYes">Delete</string>
-    <string name="XModsDeleteBtnNoAyu">Delete (don\'t save in AyuGram)</string>
-    <string name="XModsDeleteSearching">Searching your messages...</string>
-    <string name="XModsDeleteProgress">Deleting %1$d/%2$d messages...</string>
-    <string name="XModsDeleteNoneFound">No matching own messages found</string>
-    <string name="XModsDeleteDone">Deleted %d message(s)</string>
-    <string name="XModsDeleteError">Search error: %s</string>
 
-    <!-- Feature 7: User Info Saver -->
     <string name="xmodsUserInfoSaverEnabled">Save User Info Locally</string>
     <string name="xmodsUserInfoSaverEnabledDesc">Preserve registration date, phone country, and name/photo change dates</string>
     <string name="XModsUserInfoManage">User Info Backup &amp; Restore</string>
@@ -94,7 +75,6 @@
     <string name="XModsUserInfoClearConfirm">Delete all locally cached user profile metadata?</string>
     <string name="XModsUserInfoCleared">Cleared saved user info</string>
 
-    <!-- Feature 8: Media Transformer -->
     <string name="xmodsMediaTransformerEnabled">Enable Media Transformer</string>
     <string name="xmodsMediaTransformerEnabledDesc">Hold Send on videos/audio to send as round video notes, voice notes, or self-destructing</string>
     <string name="XModsMediaTransformerSettings">Media Transformer Settings</string>
@@ -121,7 +101,6 @@
     <string name="XModsMTRoundError">Could not prepare round video</string>
     <string name="XModsMTDownloadTimeout">Audio download timed out</string>
 
-    <!-- Feature 9: Spy Mode Controls -->
     <string name="XModsSectionSpyAndDeleted">Spy Mode &amp; Deleted Chats</string>
     <string name="XModsSpyMode">Spy Mode Controls</string>
     <string name="XModsSpyMasterSection">AyuMoments Tracking (Synced)</string>
@@ -147,14 +126,11 @@
     <string name="XModsSpyClearAllConfirm">Permanently delete all saved Spy Mode &amp; AyuMoments records (%d total)? Regex filters are kept.</string>
     <string name="XModsSpyClearedCount">Cleared %d Spy Mode record(s)</string>
 
-    <!-- Feature 10: Deleted Dialogs -->
     <string name="XModsDeletedDialogs">Deleted Dialogs</string>
     <string name="XModsDeletedAppearanceSection">Appearance</string>
     <string name="XModsDeletedSafetySection">Forwarding Safety</string>
     <string name="xmodsDeletedDialogsHideLastMsg">Hide Last Message</string>
     <string name="xmodsDeletedDialogsHideLastMsgDesc">Show a \"Deleted chat\" label instead of the last message preview</string>
-    <string name="xmodsDeletedDialogsDimRow">Dim Deleted Chat Rows</string>
-    <string name="xmodsDeletedDialogsDimRowDesc">Lower opacity of deleted chats in the chat list</string>
     <string name="xmodsDeletedDialogsHideInForward">Hide in Forward Picker</string>
     <string name="xmodsDeletedDialogsHideInForwardDesc">Hide deleted chats while forwarding messages to prevent accidental sends</string>
     <string name="xmodsDeletedDialogsConfirmForward">Confirm Before Forwarding</string>

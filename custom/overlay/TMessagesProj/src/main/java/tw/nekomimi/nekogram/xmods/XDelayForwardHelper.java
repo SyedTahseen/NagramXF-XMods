@@ -3,7 +3,6 @@ package tw.nekomimi.nekogram.xmods;
 import android.text.TextUtils;
 
 import org.telegram.messenger.AndroidUtilities;
-import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessageObject;
@@ -15,6 +14,7 @@ import org.telegram.messenger.SendMessagesHelper;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.BulletinFactory;
+import org.telegram.ui.DialogsActivity;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -27,25 +27,16 @@ public class XDelayForwardHelper {
 
     public static final int OPTION_DELAY_FORWARD = 19901;
 
-    private static final Set<ChatActivity> PENDING_CHATS = Collections.newSetFromMap(new WeakHashMap<>());
+    private static final Set<DialogsActivity> PENDING_PICKERS = Collections.newSetFromMap(new WeakHashMap<>());
 
-    public static void markPending(ChatActivity chatActivity) {
-        if (chatActivity != null) {
-            PENDING_CHATS.add(chatActivity);
+    public static void markPending(DialogsActivity picker) {
+        if (picker != null) {
+            PENDING_PICKERS.add(picker);
         }
     }
 
-    public static void clearPending(ChatActivity chatActivity) {
-        if (chatActivity != null) {
-            PENDING_CHATS.remove(chatActivity);
-        }
-    }
-
-    public static boolean consumePending(ChatActivity chatActivity) {
-        if (chatActivity == null) {
-            return false;
-        }
-        return PENDING_CHATS.remove(chatActivity);
+    public static boolean consumePending(DialogsActivity picker) {
+        return picker != null && PENDING_PICKERS.remove(picker);
     }
 
     public static void scheduleForward(
@@ -145,22 +136,4 @@ public class XDelayForwardHelper {
         }
     }
 
-    public static String getDialogName(int currentAccount, long did) {
-        try {
-            MessagesController mc = MessagesController.getInstance(currentAccount);
-            if (DialogObject.isUserDialog(did)) {
-                TLRPC.User user = mc.getUser(did);
-                if (user != null && !TextUtils.isEmpty(user.first_name)) {
-                    return user.first_name;
-                }
-            } else if (DialogObject.isChatDialog(did)) {
-                TLRPC.Chat chat = mc.getChat(-did);
-                if (chat != null && !TextUtils.isEmpty(chat.title)) {
-                    return chat.title;
-                }
-            }
-        } catch (Exception ignored) {
-        }
-        return "chat";
-    }
 }

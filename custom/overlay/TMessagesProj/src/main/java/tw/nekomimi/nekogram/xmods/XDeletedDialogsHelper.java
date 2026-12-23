@@ -460,11 +460,6 @@ public final class XDeletedDialogsHelper {
         return XModsConfig.deletedDialogsHideLastMsg.Bool() && isDeletedDialog(account, dialogId);
     }
 
-    public static boolean shouldDim(int account, long dialogId) {
-        XModsConfig.ensureLoaded();
-        return XModsConfig.deletedDialogsDimRow.Bool() && isDeletedDialog(account, dialogId);
-    }
-
     public static String getDeletedLabel() {
         return LocaleController.getString(R.string.XModsDeletedChatLabel);
     }
