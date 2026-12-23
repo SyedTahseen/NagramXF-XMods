@@ -31,7 +31,6 @@ import tw.nekomimi.nekogram.config.cell.AbstractConfigCell;
 import tw.nekomimi.nekogram.config.cell.ConfigCellDivider;
 import tw.nekomimi.nekogram.config.cell.ConfigCellHeader;
 import tw.nekomimi.nekogram.config.cell.ConfigCellText;
-import tw.nekomimi.nekogram.config.cell.ConfigCellTextCheck;
 import tw.nekomimi.nekogram.settings.BaseNekoXSettingsActivity;
 
 @SuppressLint("NotifyDataSetChanged")
@@ -44,7 +43,6 @@ public class XModsUserInfoActivity extends BaseNekoXSettingsActivity {
     private ListAdapter listAdapter;
 
     private final AbstractConfigCell headerRow = cellGroup.appendCell(new ConfigCellHeader(getString(R.string.XModsUserInfoManage)));
-    private final AbstractConfigCell enabledRow = cellGroup.appendCell(new ConfigCellTextCheck(XModsConfig.userInfoSaverEnabled, getString(R.string.xmodsUserInfoSaverEnabledDesc)));
     private final AbstractConfigCell countRow = cellGroup.appendCell(new ConfigCellText("XModsUserInfoSavedCount", () -> {}) {
         @Override
         public boolean isEnabled() {

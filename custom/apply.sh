@@ -17,8 +17,6 @@ import xml.etree.ElementTree as ET
 root = sys.argv[1]
 script_dir = sys.argv[2]
 
-# 0. Inject X-Mods strings into strings_naxf.xml (required by TelegramStringsTask,
-#    which only includes strings.xml, strings_na.xml, strings_nax.xml, strings_naxf.xml, strings_neko.xml).
 old_xmods_xml = os.path.join(root, "TMessagesProj/src/main/res/values/xmods_strings.xml")
 if os.path.exists(old_xmods_xml):
     os.remove(old_xmods_xml)
@@ -28,34 +26,26 @@ src_xmods_xml = os.path.join(script_dir, "xmods_strings.xml")
 with open(src_xmods_xml, "r", encoding="utf-8") as f:
     xmods_xml_text = f.read()
 
-# Validate source XML
 xmods_entries = [line.rstrip() for line in xmods_xml_text.splitlines() if "<string " in line]
 if not xmods_entries:
     raise AssertionError("[xmods] No <string> entries found in xmods_strings.xml")
 
-start_marker = "    <!-- X-MODS STRINGS START -->"
-end_marker = "    <!-- X-MODS STRINGS END -->"
-block = start_marker + "\n" + "\n".join(xmods_entries) + "\n" + end_marker
+block = "\n".join(xmods_entries)
 
 naxf_path = os.path.join(root, "TMessagesProj/src/main/res/values/strings_naxf.xml")
 with open(naxf_path, "r", encoding="utf-8") as f:
     naxf_src = f.read()
 
-pattern = re.compile(
-    re.escape(start_marker) + r".*?" + re.escape(end_marker),
-    re.DOTALL,
-)
-if pattern.search(naxf_src):
-    naxf_src = pattern.sub(block, naxf_src, count=1)
-else:
-    if "</resources>" not in naxf_src:
-        raise AssertionError("[xmods] Missing </resources> in strings_naxf.xml")
-    naxf_src = naxf_src.replace("</resources>", block + "\n</resources>", 1)
+for entry in xmods_entries:
+    name = re.search(r'name="([^"]+)"', entry).group(1)
+    naxf_src = re.sub(r'^[ \t]*<string name="%s">.*?</string>\n' % re.escape(name), "", naxf_src, flags=re.M)
+if "</resources>" not in naxf_src:
+    raise AssertionError("[xmods] Missing </resources> in strings_naxf.xml")
+naxf_src = naxf_src.replace("</resources>", block + "\n</resources>", 1)
 
 with open(naxf_path, "w", encoding="utf-8") as f:
     f.write(naxf_src)
 
-# Validate merged XML and verify no duplicate string names
 merged_root = ET.parse(naxf_path).getroot()
 seen = set()
 dups = []
@@ -113,7 +103,6 @@ def patch_file(rel_path, operations):
     print(f"[xmods] Patched {rel_path}")
 
 
-# 1. NekoSettingsActivity.java — Add X-Mods entry row in N-Settings
 patch_file(
     "TMessagesProj/src/main/java/tw/nekomimi/nekogram/settings/NekoSettingsActivity.java",
     [
@@ -156,7 +145,6 @@ patch_file(
     ],
 )
 
-# 2. SettingsHelper.java — Register X-Mods deep link + N-Settings global search indexing
 patch_file(
     "TMessagesProj/src/main/java/tw/nekomimi/nekogram/helpers/SettingsHelper.java",
     [
@@ -219,18 +207,16 @@ patch_file(
     ],
 )
 
-# 3. DialogsActivity.java — Feature 1 (Add to Folder All Tabs) & Feature 2 (Story Counter Header)
 patch_file(
     "TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java",
     [
         (
-            "import XModsConfig, XStoryCounterHelper, and XDeletedDialogsHelper",
+            "import XModsConfig and XDeletedDialogsHelper",
             "once",
             "import tw.nekomimi.nekogram.NekoConfig;",
             "import tw.nekomimi.nekogram.NekoConfig;\n"
             "import tw.nekomimi.nekogram.xmods.XDeletedDialogsHelper;\n"
-            "import tw.nekomimi.nekogram.xmods.XModsConfig;\n"
-            "import tw.nekomimi.nekogram.xmods.XStoryCounterHelper;",
+            "import tw.nekomimi.nekogram.xmods.XModsConfig;",
         ),
         (
             "Feature 1: addToFolderItem in all tabs",
@@ -241,27 +227,7 @@ patch_file(
             "            if (folderId == 1 || filterTabsView != null && getFilterTabsVisibilityFactor(false) > 0.5f && (filterTabsView.currentTabIsDefault() || XModsConfig.addToFolderAllTabs.Bool()) && !FiltersListBottomSheet.getCanAddDialogFilters(this, selectedDialogs).isEmpty()) {",
         ),
         (
-            "Feature 2: story counter on createView status init",
-            "once",
-            "                updateStatus(UserConfig.getInstance(currentAccount).getCurrentUser(), false);",
-            "                updateStatus(UserConfig.getInstance(currentAccount).getCurrentUser(), false);\n"
-            "                XStoryCounterHelper.updateActionBarSubtitle(actionBar, currentAccount, onlySelect, folderId, communityId);",
-        ),
-        (
-            "Feature 2: story counter at end of updateStatus",
-            "once",
-            "            SimpleTextView textView = actionBar.getTitleTextView();\n"
-            "            ((SelectAnimatedEmojiDialog) selectAnimatedEmojiDialog.getContentView()).setScrimDrawable(textView != null && textView.getRightDrawable() == statusDrawable ? statusDrawable : null, textView);\n"
-            "        }\n"
-            "    }",
-            "            SimpleTextView textView = actionBar.getTitleTextView();\n"
-            "            ((SelectAnimatedEmojiDialog) selectAnimatedEmojiDialog.getContentView()).setScrimDrawable(textView != null && textView.getRightDrawable() == statusDrawable ? statusDrawable : null, textView);\n"
-            "        }\n"
-            "        XStoryCounterHelper.updateActionBarSubtitle(actionBar, currentAccount, onlySelect, folderId, communityId);\n"
-            "    }",
-        ),
-        (
-            "Feature 2: story counter onResume",
+            "Feature 2: refresh classic stories header onResume",
             "once",
             "    public void onResume() {\n"
             "        super.onResume();\n"
@@ -274,7 +240,6 @@ patch_file(
             "                dialogStoriesCell.updateItems(false, true);\n"
             "            }\n"
             "        }\n"
-            "        XStoryCounterHelper.updateActionBarSubtitle(actionBar, currentAccount, onlySelect, folderId, communityId);\n"
             "        updateHomeDrawerAvailability();",
         ),
         (
@@ -282,17 +247,6 @@ patch_file(
             "once",
             "        dialogStoriesCell.setMenuItemsOffset(isArchive() ? dp(68) : dpf2(16.66f));",
             "        dialogStoriesCell.setMenuItemsOffset((isArchive() || useHomeDrawer()) ? dp(68) : dpf2(16.66f));",
-        ),
-        (
-            "Feature 2: story counter on storiesUpdated",
-            "once",
-            "        } else if (id == NotificationCenter.storiesUpdated) {\n"
-            "            updateStoriesVisibility(wasDrawn);\n"
-            "            updateVisibleRows(0);",
-            "        } else if (id == NotificationCenter.storiesUpdated) {\n"
-            "            updateStoriesVisibility(wasDrawn);\n"
-            "            updateVisibleRows(0);\n"
-            "            XStoryCounterHelper.updateActionBarSubtitle(actionBar, currentAccount, onlySelect, folderId, communityId);",
         ),
         (
             "Feature 10: hide deleted dialogs in forward list",
@@ -327,7 +281,6 @@ patch_file(
             "                    final View fView = view;\n"
             "                    final RecyclerListView.Adapter fAdapter = adapter;\n"
             "                    XDeletedDialogsHelper.showConfirmForwardDialog(DialogsActivity.this, () -> {\n"
-            "                        XDeletedDialogsHelper.markForwardConfirmed(fDialogId);\n"
             "                        boolean checked2 = addOrRemoveSelectedDialog(fDialogId, fView);\n"
             "                        if (searchViewPager != null && fAdapter == searchViewPager.dialogsSearchAdapter) {\n"
             "                            actionBar.closeSearchField();\n"
@@ -361,7 +314,6 @@ patch_file(
     ],
 )
 
-# 4. VoIPHelper.java — Feature 3 (No Calls UI start blockers)
 patch_file(
     "TMessagesProj/src/main/java/org/telegram/ui/Components/voip/VoIPHelper.java",
     [
@@ -397,7 +349,6 @@ patch_file(
     ],
 )
 
-# 5. ConnectionsManager.java — Feature 3 (No Calls RPC cancel & response call-flag strip)
 patch_file(
     "TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java",
     [
@@ -436,7 +387,6 @@ patch_file(
     ],
 )
 
-# 6. MessagesController.java — Feature 3 (No Calls updates & full info) + Feature 7 (User Info Saver)
 patch_file(
     "TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java",
     [
@@ -536,7 +486,6 @@ patch_file(
     ],
 )
 
-# 7. ProfileActivity.java — Feature 3 (hide call buttons) & Feature 5 (Contact Status)
 patch_file(
     "TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java",
     [
@@ -661,7 +610,6 @@ patch_file(
     ],
 )
 
-# 8. ChatActivity.java — Feature 3 (hide call icons), Feature 4 (Delay Forward), Feature 6 (Delete Own Messages)
 patch_file(
     "TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java",
     [
@@ -672,14 +620,7 @@ patch_file(
             "import tw.nekomimi.nekogram.NekoConfig;\n"
             "import tw.nekomimi.nekogram.xmods.XDelayForwardHelper;\n"
             "import tw.nekomimi.nekogram.xmods.XModsConfig;\n"
-            "import tw.nekomimi.nekogram.xmods.XMsgsDeleterHelper;\n"
             "import tw.nekomimi.nekogram.xmods.XNoCallsHelper;",
-        ),
-        (
-            "define nkheaderbtn_xmods_deleter",
-            "once",
-            "    private final static int nkheaderbtn_zibi = 2004;",
-            "    private final static int nkheaderbtn_zibi = 2004;\n    private final static int nkheaderbtn_xmods_deleter = 2099;",
         ),
         (
             "Feature 3: hide private call icon and submenu in ChatActivity",
@@ -695,34 +636,26 @@ patch_file(
             "                } else {\n"
             "                    avatarContainer.setTitle(AndroidUtilities.removeRTL(AndroidUtilities.removeDiacritics(UserObject.getUserName(currentUser))), currentUser.scam, currentUser.fake, spam, currentUser.verified, premium, emojiStatus, animated);\n"
             "                }",
-            "                if (!TextUtils.isEmpty(currentUser.phone) && (!XModsConfig.alwaysShowNameInChat.Bool() && !UserObject.isContact(currentUser) && TextUtils.isEmpty(UserObject.getUserName(currentUser)))) {\n"
+            "                if (!TextUtils.isEmpty(currentUser.phone) && (!XModsConfig.alwaysShowNameInChat.Bool() || TextUtils.isEmpty(UserObject.getUserName(currentUser)))) {\n"
             "                    avatarContainer.setTitle(PhoneFormat.getInstance().format(\"+\" + currentUser.phone), currentUser.scam, currentUser.fake, spam, currentUser.verified, premium, emojiStatus, animated);\n"
             "                } else {\n"
             "                    avatarContainer.setTitle(AndroidUtilities.removeRTL(AndroidUtilities.removeDiacritics(UserObject.getUserName(currentUser))), currentUser.scam, currentUser.fake, spam, currentUser.verified, premium, emojiStatus, animated);\n"
             "                }",
         ),
         (
-            "Feature 6: add Delete Own Messages header subitem",
+            "Delete Own Messages: show the stock item in private chats too",
             "once",
-            "                if (NaConfig.INSTANCE.getChatMenuItemDeleteOwnMessages().Bool() && (ChatObject.isMegagroup(currentChat) || currentChat != null && !ChatObject.isChannel(currentChat))) {\n"
-            "                    headerItem.lazilyAddSubItem(nkheaderbtn_zibi, R.drawable.msg_delete, LocaleController.getString(R.string.DeleteAllFromSelf));\n"
-            "                }",
-            "                if (NaConfig.INSTANCE.getChatMenuItemDeleteOwnMessages().Bool() && (ChatObject.isMegagroup(currentChat) || currentChat != null && !ChatObject.isChannel(currentChat))) {\n"
-            "                    headerItem.lazilyAddSubItem(nkheaderbtn_zibi, R.drawable.msg_delete, LocaleController.getString(R.string.DeleteAllFromSelf));\n"
-            "                }\n"
-            "                if (XModsConfig.msgsDeleterEnabled.Bool() && (currentUser != null || ChatObject.isMegagroup(currentChat) || (currentChat != null && !ChatObject.isChannel(currentChat)))) {\n"
-            "                    headerItem.lazilyAddSubItem(nkheaderbtn_xmods_deleter, R.drawable.msg_delete, LocaleController.getString(R.string.XModsDeleteOwnMsgs));\n"
-            "                }",
+            "                if (NaConfig.INSTANCE.getChatMenuItemDeleteOwnMessages().Bool() && (ChatObject.isMegagroup(currentChat) || currentChat != null && !ChatObject.isChannel(currentChat))) {\n",
+            "                boolean xDeleteOwn = XModsConfig.msgsDeleterEnabled.Bool() && chatMode == MODE_DEFAULT && currentUser != null && !currentUser.self && !DialogObject.isEncryptedDialog(dialog_id);\n"
+            "                boolean xDeleteOwnGroup = XModsConfig.msgsDeleterEnabled.Bool() && chatMode == MODE_DEFAULT && (ChatObject.isMegagroup(currentChat) || currentChat != null && !ChatObject.isChannel(currentChat));\n"
+            "                if (xDeleteOwn || xDeleteOwnGroup || NaConfig.INSTANCE.getChatMenuItemDeleteOwnMessages().Bool() && (ChatObject.isMegagroup(currentChat) || currentChat != null && !ChatObject.isChannel(currentChat))) {\n",
         ),
         (
-            "Feature 6: handle Delete Own Messages click",
+            "Delete Own Messages: pass private peer and open thread",
             "once",
-            "        } else if (id == nkheaderbtn_zibi) {\n"
-            "            getMessageHelper().createDeleteHistoryAlert(ChatActivity.this, currentChat, forumTopic, mergeDialogId, themeDelegate);",
-            "        } else if (id == nkheaderbtn_zibi) {\n"
-            "            getMessageHelper().createDeleteHistoryAlert(ChatActivity.this, currentChat, forumTopic, mergeDialogId, themeDelegate);\n"
-            "        } else if (id == nkheaderbtn_xmods_deleter) {\n"
-            "            XMsgsDeleterHelper.showCategoryDialog(ChatActivity.this, currentAccount, dialog_id, mergeDialogId, 0);",
+            "            getMessageHelper().createDeleteHistoryAlert(ChatActivity.this, currentChat, forumTopic, mergeDialogId, themeDelegate);\n",
+            "            int xThreadId = isThreadChat() && forumTopic == null ? (int) threadMessageId : 0;\n"
+            "            getMessageHelper().createDeleteHistoryAlert(ChatActivity.this, currentChat, currentUser, forumTopic, xThreadId != 0 ? 0 : mergeDialogId, xThreadId, themeDelegate);\n",
         ),
         (
             "Feature 4: add Delay Forward to message context menu",
@@ -748,18 +681,26 @@ patch_file(
             "once",
             "            case OPTION_FORWARD: {",
             "            case XDelayForwardHelper.OPTION_DELAY_FORWARD:\n"
-            "            case OPTION_FORWARD: {\n"
+            "            case OPTION_FORWARD: {",
+        ),
+        (
+            "Feature 4: mark the forward picker opened by Delay Forward",
+            "once",
+            "                args.putBoolean(\"canSelectTopics\", true);\n"
+            "                DialogsActivity fragment = new DialogsActivity(args);\n"
+            "                fragment.setDelegate(this);\n",
+            "                args.putBoolean(\"canSelectTopics\", true);\n"
+            "                DialogsActivity fragment = new DialogsActivity(args);\n"
+            "                fragment.setDelegate(this);\n"
             "                if (option == XDelayForwardHelper.OPTION_DELAY_FORWARD) {\n"
-            "                    XDelayForwardHelper.markPending(this);\n"
-            "                } else {\n"
-            "                    XDelayForwardHelper.clearPending(this);\n"
-            "                }",
+            "                    XDelayForwardHelper.markPending(fragment);\n"
+            "                }\n",
         ),
         (
             "Feature 4: execute staggered delay forward in didSelectDialogs",
             "once",
             "        if (!fragment.isQuote && (dids.size() > 1 || dids.get(0).dialogId == getUserConfig().getClientUserId() || message != null || scheduleDate != 0 || !notify)) {",
-            "        if (!fragment.isQuote && XDelayForwardHelper.consumePending(this)) {\n"
+            "        if (!fragment.isQuote && XDelayForwardHelper.consumePending(fragment)) {\n"
             "            if (fragment.resetDelegate) {\n"
             "                fragment.setDelegate(null);\n"
             "            }\n"
@@ -791,7 +732,6 @@ patch_file(
     ],
 )
 
-# 9. MediaController.java — Feature 8 (expose JNI Opus recording wrappers for audio-to-voice conversion)
 patch_file(
     "TMessagesProj/src/main/java/org/telegram/messenger/MediaController.java",
     [
@@ -811,7 +751,6 @@ patch_file(
     ],
 )
 
-# 10. PhotoViewer.java — Feature 8 (Send as round / self-destructing round in video editor)
 patch_file(
     "TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java",
     [
@@ -857,7 +796,6 @@ patch_file(
     ],
 )
 
-# 11. ChatAttachAlert.java — Feature 8 (Send as round / voice / self-destruct in attachment preview menu)
 patch_file(
     "TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlert.java",
     [
@@ -884,7 +822,6 @@ patch_file(
     ],
 )
 
-# 12. SendMessagesHelper.java — Feature 8 (ensure self-destruct / round flags preserved)
 patch_file(
     "TMessagesProj/src/main/java/org/telegram/messenger/SendMessagesHelper.java",
     [
@@ -909,7 +846,6 @@ patch_file(
     ],
 )
 
-# 13. DialogStoriesCell.java — Feature 2b (Classic Stories Header: 'N Stories' / 'My Story' instead of app logo)
 patch_file(
     "TMessagesProj/src/main/java/org/telegram/ui/Stories/DialogStoriesCell.java",
     [
@@ -938,7 +874,6 @@ patch_file(
     ],
 )
 
-# 14. AyuSpyController.java — Feature 9 (Per-chat-type Spy Mode filtering)
 patch_file(
     "TMessagesProj/src/main/java/com/radolyn/ayugram/controllers/AyuSpyController.java",
     [
@@ -967,7 +902,6 @@ patch_file(
     ],
 )
 
-# 15. SpyDao.java — Feature 9 (Read-only category count & distinct dialog queries, no schema migration)
 patch_file(
     "TMessagesProj/src/main/java/com/radolyn/ayugram/database/dao/SpyDao.java",
     [
@@ -1004,7 +938,6 @@ patch_file(
     ],
 )
 
-# 16. DeletedDialogService.java — Feature 10 (Track deleted dialog IDs cleanly in memory)
 patch_file(
     "TMessagesProj/src/main/java/com/radolyn/ayugram/messages/DeletedDialogService.java",
     [
@@ -1023,11 +956,11 @@ patch_file(
             "            return;\n"
             "        }",
             "    private void putDialog(int account, DeletedDialog entity) {\n"
-            "        XDeletedDialogsHelper.markDeleted(account, entity.dialogId);\n"
             "        MessagesController mc = MessagesController.getInstance(account);\n"
             "        if (mc.getDialog(entity.dialogId) != null) {\n"
             "            return;\n"
-            "        }",
+            "        }\n"
+            "        XDeletedDialogsHelper.markDeleted(account, entity.dialogId);",
         ),
         (
             "unmark official dialogs restored",
@@ -1074,7 +1007,6 @@ patch_file(
     ],
 )
 
-# 17. DialogCell.java — Feature 10 (Hide last message preview & optional dim row on deleted dialogs)
 patch_file(
     "TMessagesProj/src/main/java/org/telegram/ui/Cells/DialogCell.java",
     [
@@ -1100,17 +1032,9 @@ patch_file(
             "                        currentMessagePaint = Theme.dialogs_messagePrintingPaint[paintIndex];\n"
             "                        messageString = getString(R.string.HistoryCleared);",
         ),
-        (
-            "dim deleted dialog row opacity with clean recycle reset",
-            "once",
-            "                        clearingDialog = MessagesController.getInstance(currentAccount).isClearingDialog(dialog.id);",
-            "                        clearingDialog = MessagesController.getInstance(currentAccount).isClearingDialog(dialog.id);\n"
-            "                        setAlpha(XDeletedDialogsHelper.shouldDim(currentAccount, dialog.id) ? 0.6f : 1.0f);",
-        ),
     ],
 )
 
-# 18. DeletedMessageDao.java — Feature 9 (Read-only dialog list & deleteAll for Spy Mode clearing)
 patch_file(
     "TMessagesProj/src/main/java/com/radolyn/ayugram/database/dao/DeletedMessageDao.java",
     [
@@ -1135,7 +1059,6 @@ patch_file(
     ],
 )
 
-# 19. EditedMessageDao.java — Feature 9 (Read-only dialog list, countByDialog & deleteAll for Spy Mode clearing)
 patch_file(
     "TMessagesProj/src/main/java/com/radolyn/ayugram/database/dao/EditedMessageDao.java",
     [
@@ -1162,7 +1085,6 @@ patch_file(
     ],
 )
 
-# 20. LastSeenHelper.java — Feature 9 (Filter saved last seen by chat type & expose cache clear helpers)
 patch_file(
     "TMessagesProj/src/main/java/com/radolyn/ayugram/utils/LastSeenHelper.java",
     [
@@ -1206,7 +1128,6 @@ patch_file(
     ],
 )
 
-# 21. AyuSavePreferences.java — Feature 9 (Filter deleted messages & edit history by Spy Mode chat type)
 patch_file(
     "TMessagesProj/src/main/java/com/radolyn/ayugram/messages/AyuSavePreferences.java",
     [
@@ -1243,79 +1164,6 @@ patch_file(
     ],
 )
 
-# 22. NekoAyuSpySettingsActivity.java — Feature 9 (Link AyuMoments -> Spy Settings to X-Mods Spy Mode Controls & refresh stats on resume)
-patch_file(
-    "TMessagesProj/src/main/java/tw/nekomimi/nekogram/settings/NekoAyuSpySettingsActivity.java",
-    [
-        (
-            "import XModsSpyModeActivity",
-            "once",
-            "import tw.nekomimi.nekogram.helpers.AppRestartHelper;",
-            "import tw.nekomimi.nekogram.helpers.AppRestartHelper;\nimport tw.nekomimi.nekogram.xmods.XModsSpyModeActivity;",
-        ),
-        (
-            "add xModsSpyControlsRow above clearDataRow",
-            "once",
-            "    private final AbstractConfigCell clearDataRow = cellGroup.appendCell(new ConfigCellCustom(\"ClearSavedDataRow\", CellGroup.ITEM_TYPE_TEXT_CHECK_ICON, true, R.string.ClearSavedMessageData));",
-            "    private final AbstractConfigCell xModsSpyControlsRow = cellGroup.appendCell(new ConfigCellCustom(\"XModsSpyMode\", CellGroup.ITEM_TYPE_TEXT_CHECK_ICON, true, R.string.XModsSpyMode));\n"
-            "    private final AbstractConfigCell clearDataRow = cellGroup.appendCell(new ConfigCellCustom(\"ClearSavedDataRow\", CellGroup.ITEM_TYPE_TEXT_CHECK_ICON, true, R.string.ClearSavedMessageData));",
-        ),
-        (
-            "refresh stats on resume",
-            "once",
-            "    @Override\n"
-            "    public boolean onFragmentCreate() {\n"
-            "        calculateTotalDeviceSize();\n"
-            "        super.onFragmentCreate();\n"
-            "        AyuData.loadSizes(this::refreshAyuDataSize);\n"
-            "        loadStats();\n"
-            "        return true;\n"
-            "    }",
-            "    @Override\n"
-            "    public boolean onFragmentCreate() {\n"
-            "        calculateTotalDeviceSize();\n"
-            "        super.onFragmentCreate();\n"
-            "        AyuData.loadSizes(this::refreshAyuDataSize);\n"
-            "        loadStats();\n"
-            "        return true;\n"
-            "    }\n\n"
-            "    @Override\n"
-            "    public void onResume() {\n"
-            "        super.onResume();\n"
-            "        AyuData.loadSizes(this::refreshAyuDataSize);\n"
-            "        loadStats();\n"
-            "    }",
-        ),
-        (
-            "handle xModsSpyControlsRow click",
-            "once",
-            "        if (position == cellGroup.rows.indexOf(clearDataRow)) {\n"
-            "            showClearSavedDataDialog();\n"
-            "            return;\n"
-            "        }",
-            "        if (position == cellGroup.rows.indexOf(xModsSpyControlsRow)) {\n"
-            "            presentFragment(new XModsSpyModeActivity());\n"
-            "            return;\n"
-            "        }\n"
-            "        if (position == cellGroup.rows.indexOf(clearDataRow)) {\n"
-            "            showClearSavedDataDialog();\n"
-            "            return;\n"
-            "        }",
-        ),
-        (
-            "bind xModsSpyControlsRow view",
-            "once",
-            "            } else if (row == clearDataRow) {",
-            "            } else if (row == xModsSpyControlsRow) {\n"
-            "                TextCell textCell = (TextCell) holder.itemView;\n"
-            "                textCell.setTextAndIcon(getString(R.string.XModsSpyMode), R.drawable.baseline_tune_24, true);\n"
-            "                textCell.setColors(Theme.key_windowBackgroundWhiteGrayIcon, Theme.key_windowBackgroundWhiteBlackText);\n"
-            "            } else if (row == clearDataRow) {",
-        ),
-    ],
-)
-
-# 23. DeletedDialogDao.java — Feature 9 & 10 (Self-account listing, per-account count & clear queries)
 patch_file(
     "TMessagesProj/src/main/java/com/radolyn/ayugram/database/dao/DeletedDialogDao.java",
     [
@@ -1336,6 +1184,183 @@ patch_file(
             "    @Query(\"DELETE FROM DeletedDialog WHERE userId = :userId\")\n"
             "    void deleteByUser(long userId);\n"
             "}",
+        ),
+    ],
+)
+
+patch_file(
+    "TMessagesProj/src/main/java/tw/nekomimi/nekogram/helpers/MessageHelper.java",
+    [
+        (
+            "imports",
+            "once",
+            "import tw.nekomimi.nekogram.NekoConfig;\n",
+            "import tw.nekomimi.nekogram.NekoConfig;\n"
+            "import tw.nekomimi.nekogram.xmods.XModsConfig;\n"
+            "import tw.nekomimi.nekogram.xmods.XMsgsDeleterHelper;\n",
+        ),
+        (
+            "new entry point with private peer",
+            "once",
+            "        createDeleteHistoryAlert(fragment, chat, forumTopic, mergeDialogId, -1, resourcesProvider);\n"
+            "    }\n",
+            "        createDeleteHistoryAlert(fragment, chat, null, forumTopic, mergeDialogId, 0, resourcesProvider);\n"
+            "    }\n"
+            "\n"
+            "    public void createDeleteHistoryAlert(BaseFragment fragment, TLRPC.Chat chat, TLRPC.User user, TLRPC.TL_forumTopic forumTopic, long mergeDialogId, int threadId, Theme.ResourcesProvider resourcesProvider) {\n"
+            "        createDeleteHistoryAlert(fragment, chat, forumTopic, mergeDialogId, -1, resourcesProvider, chat == null ? user : null, threadId, new int[2]);\n"
+            "    }\n",
+        ),
+        (
+            "dialog signature",
+            "once",
+            "int before, Theme.ResourcesProvider resourcesProvider) {\n"
+            "        if (fragment == null || fragment.getParentActivity() == null || chat == null) {\n",
+            "int before, Theme.ResourcesProvider resourcesProvider, TLRPC.User user, int threadId, int[] xOpts) {\n"
+            "        if (fragment == null || fragment.getParentActivity() == null || chat == null && user == null) {\n",
+        ),
+        (
+            "no whole-history wipe inside a thread",
+            "once",
+            "CheckBoxCell cell = before == -1 && forumTopic == null && ",
+            "CheckBoxCell cell = before == -1 && forumTopic == null && threadId == 0 && ",
+        ),
+        (
+            "type row and keep-copy checkbox",
+            "once",
+            "        builder.setView(frameLayout);\n",
+            "        if (XModsConfig.msgsDeleterEnabled.Bool()) {\n"
+            "            android.widget.LinearLayout xLayout = new android.widget.LinearLayout(context);\n"
+            "            xLayout.setOrientation(android.widget.LinearLayout.VERTICAL);\n"
+            "            xLayout.addView(frameLayout, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));\n"
+            "            org.telegram.ui.Cells.TextSettingsCell xType = new org.telegram.ui.Cells.TextSettingsCell(context, resourcesProvider);\n"
+            "            CheckBoxCell xKeep = new CheckBoxCell(context, 1, resourcesProvider);\n"
+            "            Runnable xRefresh = () -> {\n"
+            "                xType.setTextAndValue(getString(R.string.XModsDelTypeRow), XMsgsDeleterHelper.getTitle(xOpts[0]), false);\n"
+            "                if (cell != null) {\n"
+            "                    cell.setVisibility(xOpts[0] == 0 && xOpts[1] == 0 ? View.VISIBLE : View.INVISIBLE);\n"
+            "                }\n"
+            "            };\n"
+            "            xType.setBackground(Theme.getSelectorDrawable(false));\n"
+            "            xType.setOnClickListener(v -> XMsgsDeleterHelper.pickCategory(context, resourcesProvider, which -> {\n"
+            "                xOpts[0] = which;\n"
+            "                xRefresh.run();\n"
+            "            }));\n"
+            "            xKeep.setBackground(Theme.getSelectorDrawable(false));\n"
+            "            xKeep.setText(getString(R.string.XModsDelKeepCopy), \"\", xOpts[1] == 1, false);\n"
+            "            xKeep.setPadding(AndroidUtilities.dp(8), 0, AndroidUtilities.dp(8), 0);\n"
+            "            xKeep.setOnClickListener(v -> {\n"
+            "                xOpts[1] ^= 1;\n"
+            "                xKeep.setChecked(xOpts[1] == 1, true);\n"
+            "                xRefresh.run();\n"
+            "            });\n"
+            "            xRefresh.run();\n"
+            "            xLayout.addView(xType, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 50));\n"
+            "            xLayout.addView(xKeep, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));\n"
+            "            builder.setView(xLayout);\n"
+            "        } else {\n"
+            "            builder.setView(frameLayout);\n"
+            "        }\n",
+        ),
+        (
+            "avatar info",
+            "once",
+            "        avatarDrawable.setInfo(chat);\n",
+            "        if (user != null) {\n"
+            "            avatarDrawable.setInfo(user);\n"
+            "        } else {\n"
+            "            avatarDrawable.setInfo(chat);\n"
+            "        }\n",
+        ),
+        (
+            "avatar image",
+            "once",
+            "            imageView.setForUserOrChat(chat, avatarDrawable);\n",
+            "            imageView.setForUserOrChat(user != null ? user : chat, avatarDrawable);\n",
+        ),
+        (
+            "private chat wording",
+            "once",
+            "            messageTextView.setText(AndroidUtilities.replaceTags(getString(R.string.DeleteAllFromSelfAlert)));\n",
+            "            messageTextView.setText(AndroidUtilities.replaceTags(getString(user != null ? R.string.XModsDelPrivateAlert : R.string.DeleteAllFromSelfAlert)));\n",
+        ),
+        (
+            "keep options across date picker",
+            "once",
+            "createDeleteHistoryAlert(fragment, chat, forumTopic, mergeDialogId, before1, resourcesProvider)));\n",
+            "createDeleteHistoryAlert(fragment, chat, forumTopic, mergeDialogId, before1, resourcesProvider, user, threadId, xOpts)));\n",
+        ),
+        (
+            "whole-history wipe only without options",
+            "once",
+            "            if (cell != null && cell.isChecked()) {\n"
+            "                showDeleteHistoryBulletin",
+            "            if (cell != null && cell.isChecked() && xOpts[0] == 0 && xOpts[1] == 0) {\n"
+            "                showDeleteHistoryBulletin",
+        ),
+        (
+            "start search",
+            "once",
+            "deleteUserHistoryWithSearch(fragment, -chat.id, forumTopic != null ? forumTopic.id : 0, ",
+            "deleteUserHistoryWithSearch(fragment, user != null ? user.id : -chat.id, forumTopic != null ? forumTopic.id : threadId, ",
+        ),
+        (
+            "pass options to search",
+            "once",
+            "showDeleteHistoryBulletin(fragment, count, true, deleteAction, resourcesProvider));\n",
+            "showDeleteHistoryBulletin(fragment, count, true, deleteAction, resourcesProvider), xOpts);\n",
+        ),
+        (
+            "search signature",
+            "once",
+            "int before, SearchMessagesResultCallback callback) {\n",
+            "int before, SearchMessagesResultCallback callback, int[] xOpts) {\n",
+        ),
+        (
+            "first page",
+            "once",
+            "before, Integer.MAX_VALUE, errored);\n",
+            "before, Integer.MAX_VALUE, errored, xOpts);\n",
+        ),
+        (
+            "keep copy",
+            "once",
+            "                            AyuState.permitDeleteMessage(dialogId, msgId);\n",
+            "                            if (xOpts[1] == 0) {\n"
+            "                                AyuState.permitDeleteMessage(dialogId, msgId);\n"
+            "                            }\n",
+        ),
+        (
+            "migrated group pass",
+            "once",
+            "deleteUserHistoryWithSearch(fragment, mergeDialogId, 0, 0, before, null);\n",
+            "deleteUserHistoryWithSearch(fragment, mergeDialogId, 0, 0, before, null, xOpts);\n",
+        ),
+        (
+            "page signature",
+            "once",
+            "int offsetId, AtomicBoolean errored) {\n",
+            "int offsetId, AtomicBoolean errored, int[] xOpts) {\n",
+        ),
+        (
+            "no from_id in private chats",
+            "once",
+            "        if (!isMonoForum) {\n"
+            "            req.from_id = fromId;\n",
+            "        if (!isMonoForum && dialogId < 0) {\n"
+            "            req.from_id = fromId;\n",
+        ),
+        (
+            "type filter",
+            "once",
+            "message.date >= before) {\n",
+            "message.date >= before || !XMsgsDeleterHelper.matches(message, xOpts[0])) {\n",
+        ),
+        (
+            "next page",
+            "once",
+            "before, newOffsetId, errored);\n",
+            "before, newOffsetId, errored, xOpts);\n",
         ),
     ],
 )

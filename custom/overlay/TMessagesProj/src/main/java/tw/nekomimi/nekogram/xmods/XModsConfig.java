@@ -51,36 +51,27 @@ public class XModsConfig {
         }
     }
 
-    // 1. Add to Folder in All Tabs
     public static final XConfigItem addToFolderAllTabs = add("xmodsAddToFolderAllTabs", configTypeBool, true);
 
-    // 2. Story Counter & Classic Stories Header
-    public static final XConfigItem storyCounterHeader = add("xmodsStoryCounterHeader", configTypeBool, true);
     public static final XConfigItem classicStoriesHeader = add("xmodsClassicStoriesHeader", configTypeBool, true);
 
-    // 3. No Calls
     public static final XConfigItem noCallsBlockPrivate = add("xmodsNoCallsBlockPrivate", configTypeBool, false);
     public static final XConfigItem noCallsBlockGroup = add("xmodsNoCallsBlockGroup", configTypeBool, false);
     public static final XConfigItem noCallsHideIcons = add("xmodsNoCallsHideIcons", configTypeBool, false);
     public static final XConfigItem noCallsAllowOutgoing = add("xmodsNoCallsAllowOutgoing", configTypeBool, false);
     public static final XConfigItem noCallsShowBulletin = add("xmodsNoCallsShowBulletin", configTypeBool, true);
 
-    // 4. Delay Forward
     public static final XConfigItem delayForwardEnabled = add("xmodsDelayForwardEnabled", configTypeBool, true);
     public static final XConfigItem delayForwardSeconds = add("xmodsDelayForwardSeconds", configTypeInt, 5);
 
-    // 5. Contact Status & Name in Chat
     public static final XConfigItem alwaysShowNameInChat = add("xmodsAlwaysShowNameInChat", configTypeBool, true);
     public static final XConfigItem contactStatusMutual = add("xmodsContactStatusMutual", configTypeBool, true);
     public static final XConfigItem contactStatusCountry = add("xmodsContactStatusCountry", configTypeBool, true);
 
-    // 6. Delete Own Messages by Category
     public static final XConfigItem msgsDeleterEnabled = add("xmodsMsgsDeleterEnabled", configTypeBool, true);
 
-    // 7. User Info Saver
     public static final XConfigItem userInfoSaverEnabled = add("xmodsUserInfoSaverEnabled", configTypeBool, true);
 
-    // 8. Media Transformer
     public static final XConfigItem mediaTransformerEnabled = add("xmodsMediaTransformerEnabled", configTypeBool, true);
     public static final XConfigItem mtBlurEnabled = add("xmodsMTBlurEnabled", configTypeBool, false);
     public static final XConfigItem mtPlaneEnabled = add("xmodsMTPlaneEnabled", configTypeBool, false);
@@ -91,15 +82,12 @@ public class XModsConfig {
     public static final XConfigItem mtCropH = add("xmodsMTCropH", configTypeFloat, 50f);
     public static final XConfigItem mtCropV = add("xmodsMTCropV", configTypeFloat, 50f);
 
-    // 9. Spy Mode Controls
     public static final XConfigItem spyPrivateChats = add("xmodsSpyPrivateChats", configTypeBool, true);
     public static final XConfigItem spyBots = add("xmodsSpyBots", configTypeBool, true);
     public static final XConfigItem spyGroups = add("xmodsSpyGroups", configTypeBool, true);
     public static final XConfigItem spyChannels = add("xmodsSpyChannels", configTypeBool, true);
 
-    // 10. Deleted Dialogs
     public static final XConfigItem deletedDialogsHideLastMsg = add("xmodsDeletedDialogsHideLastMsg", configTypeBool, true);
-    public static final XConfigItem deletedDialogsDimRow = add("xmodsDeletedDialogsDimRow", configTypeBool, false);
     public static final XConfigItem deletedDialogsHideInForward = add("xmodsDeletedDialogsHideInForward", configTypeBool, true);
     public static final XConfigItem deletedDialogsConfirmForward = add("xmodsDeletedDialogsConfirmForward", configTypeBool, true);
 

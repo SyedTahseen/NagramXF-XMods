@@ -36,7 +36,6 @@ public class XModsSpyModeActivity extends BaseNekoXSettingsActivity {
     private boolean statsLoaded = false;
     private boolean accountsLoaded = false;
 
-    // Master switches synced directly with AyuMoments -> Spy Settings (NaConfig)
     private final AbstractConfigCell headerMaster = cellGroup.appendCell(new ConfigCellHeader(getString(R.string.XModsSpyMasterSection)));
     private final AbstractConfigCell saveLastSeenRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getSaveLocalLastSeen()));
     private final AbstractConfigCell saveReadDateRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getSaveReadDate()));
@@ -44,7 +43,6 @@ public class XModsSpyModeActivity extends BaseNekoXSettingsActivity {
     private final AbstractConfigCell saveEditsRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getEnableSaveEditsHistory()));
     private final AbstractConfigCell dividerMaster = cellGroup.appendCell(new ConfigCellDivider());
 
-    // Granular chat-type filters applied across ALL AyuMoments Spy features above
     private final AbstractConfigCell headerFilters = cellGroup.appendCell(new ConfigCellHeader(getString(R.string.XModsSpyTrackSection)));
     private final AbstractConfigCell privateToggleRow = cellGroup.appendCell(new ConfigCellTextCheck(XModsConfig.spyPrivateChats, getString(R.string.xmodsSpyPrivateChatsDesc)));
     private final AbstractConfigCell botsToggleRow = cellGroup.appendCell(new ConfigCellTextCheck(XModsConfig.spyBots, getString(R.string.xmodsSpyBotsDesc)));
@@ -52,7 +50,6 @@ public class XModsSpyModeActivity extends BaseNekoXSettingsActivity {
     private final AbstractConfigCell channelsToggleRow = cellGroup.appendCell(new ConfigCellTextCheck(XModsConfig.spyChannels, getString(R.string.xmodsSpyChannelsDesc)));
     private final AbstractConfigCell dividerFilters = cellGroup.appendCell(new ConfigCellDivider());
 
-    // Category-wise clear across ALL AyuMoments tables (preserves RegexFilter rules)
     private final AbstractConfigCell headerClear = cellGroup.appendCell(new ConfigCellHeader(getString(R.string.XModsSpyClearSection)));
     private final AbstractConfigCell accountsRow = cellGroup.appendCell(new ConfigCellText("XModsSpySelfAccounts", this::showAccountBreakdownDialog) {
         @Override

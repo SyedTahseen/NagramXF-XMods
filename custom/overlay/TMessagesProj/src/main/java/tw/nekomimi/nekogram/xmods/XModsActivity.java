@@ -14,7 +14,6 @@ import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
 import org.telegram.messenger.AndroidUtilities;
-import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
@@ -43,7 +42,6 @@ public class XModsActivity extends BaseNekoXSettingsActivity {
     private final AbstractConfigCell headerGeneral = cellGroup.appendCell(new ConfigCellHeader(getString(R.string.XModsSectionGeneral)));
     private final AbstractConfigCell addToFolderAllTabsRow = cellGroup.appendCell(new ConfigCellTextCheck(XModsConfig.addToFolderAllTabs, getString(R.string.xmodsAddToFolderAllTabsDesc)));
     private final AbstractConfigCell classicStoriesHeaderRow = cellGroup.appendCell(new ConfigCellTextCheck(XModsConfig.classicStoriesHeader, getString(R.string.xmodsClassicStoriesHeaderDesc)));
-    private final AbstractConfigCell storyCounterHeaderRow = cellGroup.appendCell(new ConfigCellTextCheck(XModsConfig.storyCounterHeader, getString(R.string.xmodsStoryCounterHeaderDesc)));
     private final AbstractConfigCell msgsDeleterEnabledRow = cellGroup.appendCell(new ConfigCellTextCheck(XModsConfig.msgsDeleterEnabled, getString(R.string.xmodsMsgsDeleterEnabledDesc)));
     private final AbstractConfigCell dividerGeneral = cellGroup.appendCell(new ConfigCellDivider());
 

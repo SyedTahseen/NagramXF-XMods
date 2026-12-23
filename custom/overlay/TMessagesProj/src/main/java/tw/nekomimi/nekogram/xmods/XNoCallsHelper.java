@@ -104,7 +104,11 @@ public class XNoCallsHelper {
             return false;
         }
         if (XModsConfig.noCallsBlockPrivate.Bool()) {
-            if (update instanceof TL_update.TL_updatePhoneCall
+            if (XModsConfig.noCallsAllowOutgoing.Bool()) {
+                if (update instanceof TL_update.TL_updatePhoneCall call && call.phone_call instanceof TL_phone.phoneCallRequested) {
+                    return true;
+                }
+            } else if (update instanceof TL_update.TL_updatePhoneCall
                     || update instanceof TL_update.TL_updatePhoneCallSignalingData) {
                 return true;
             }

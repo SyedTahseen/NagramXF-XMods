@@ -43,7 +43,6 @@ public class XModsDeletedDialogsActivity extends BaseNekoXSettingsActivity {
 
     private final AbstractConfigCell headerAppearance = cellGroup.appendCell(new ConfigCellHeader(getString(R.string.XModsDeletedAppearanceSection)));
     private final AbstractConfigCell hideLastMsgRow = cellGroup.appendCell(new ConfigCellTextCheck(XModsConfig.deletedDialogsHideLastMsg, getString(R.string.xmodsDeletedDialogsHideLastMsgDesc)));
-    private final AbstractConfigCell dimRow = cellGroup.appendCell(new ConfigCellTextCheck(XModsConfig.deletedDialogsDimRow, getString(R.string.xmodsDeletedDialogsDimRowDesc)));
     private final AbstractConfigCell dividerAppearance = cellGroup.appendCell(new ConfigCellDivider());
 
     private final AbstractConfigCell headerForwardSafety = cellGroup.appendCell(new ConfigCellHeader(getString(R.string.XModsDeletedSafetySection)));

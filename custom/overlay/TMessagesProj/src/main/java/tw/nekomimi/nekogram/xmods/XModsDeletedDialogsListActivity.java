@@ -358,7 +358,6 @@ public class XModsDeletedDialogsListActivity extends BaseFragment {
 
         @Override
         public int getItemCount() {
-            // 0: filter header, 1: account filter row, 2: shadow, 3: list header, 4..: entries or empty/loading info
             return 4 + (filteredEntries.isEmpty() ? 1 : filteredEntries.size());
         }
 

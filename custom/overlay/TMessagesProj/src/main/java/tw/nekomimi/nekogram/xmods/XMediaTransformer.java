@@ -1,6 +1,5 @@
 package tw.nekomimi.nekogram.xmods;
 
-import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
@@ -17,6 +16,7 @@ import android.text.TextUtils;
 import org.telegram.messenger.AccountInstance;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
@@ -45,7 +45,6 @@ import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.MessageSendPreview;
 import org.telegram.ui.PhotoViewer;
 
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.nio.ByteBuffer;
@@ -123,6 +122,10 @@ public class XMediaTransformer {
             return false;
         }
         final boolean selfDestruct = (mode == MODE_ROUND_BURN);
+        if (selfDestruct && !canSelfDestruct(parentChatActivity)) {
+            showError(parentChatActivity, R.string.XModsMTRoundError);
+            return true;
+        }
         final long dialogId = parentChatActivity.getDialogId();
         final MessageObject replyToMsg = parentChatActivity.getThreadMessage();
         final long startMs = videoEditedInfo != null && videoEditedInfo.startTime > 0 ? videoEditedInfo.startTime / 1000L : -1L;
@@ -165,35 +168,37 @@ public class XMediaTransformer {
             long effectId,
             boolean invertMedia
     ) {
-        if (alert == null || chatActivity == null || options == null || !XModsConfig.mediaTransformerEnabled.Bool()) {
+        if (alert == null || chatActivity == null || options == null || !XModsConfig.mediaTransformerEnabled.Bool()
+                || chatActivity.getChatMode() == ChatActivity.MODE_SCHEDULED) {
             return;
         }
 
-        // 1. Check Gallery Videos (PhotoLayout / PhotoPreviewLayout)
         if (currentAttachLayout == photoLayout || currentAttachLayout == photoPreviewLayout) {
             ArrayList<MediaController.PhotoEntry> videos = collectSelectedVideos(photoLayout);
             if (!videos.isEmpty()) {
                 options.add(R.drawable.menu_videocall, LocaleController.getString(R.string.XModsMTSendAsRound), () ->
                         launchRoundFromAttachAlert(alert, chatActivity, currentAccount, dialogId, options, messageSendPreview, photoLayout, videos, false, effectId));
-                options.add(R.drawable.msg_secret, LocaleController.getString(R.string.XModsMTSendAsRoundBurn), () ->
-                        launchRoundFromAttachAlert(alert, chatActivity, currentAccount, dialogId, options, messageSendPreview, photoLayout, videos, true, effectId));
+                if (canSelfDestruct(chatActivity)) {
+                    options.add(R.drawable.msg_secret, LocaleController.getString(R.string.XModsMTSendAsRoundBurn), () ->
+                            launchRoundFromAttachAlert(alert, chatActivity, currentAccount, dialogId, options, messageSendPreview, photoLayout, videos, true, effectId));
+                }
                 return;
             }
         }
 
-        // 2. Check Audio Tab
         if (currentAttachLayout == audioLayout && audioLayout != null) {
             ArrayList<MessageObject> audios = audioLayout.getSelected();
             if (audios != null && !audios.isEmpty()) {
                 options.add(R.drawable.msg_voice_unmuted, LocaleController.getString(R.string.XModsMTSendAsVoice), () ->
                         launchVoiceFromMessages(alert, chatActivity, currentAccount, dialogId, options, messageSendPreview, audios, false, effectId));
-                options.add(R.drawable.msg_secret, LocaleController.getString(R.string.XModsMTSendAsVoiceBurn), () ->
-                        launchVoiceFromMessages(alert, chatActivity, currentAccount, dialogId, options, messageSendPreview, audios, true, effectId));
+                if (canSelfDestruct(chatActivity)) {
+                    options.add(R.drawable.msg_secret, LocaleController.getString(R.string.XModsMTSendAsVoiceBurn), () ->
+                            launchVoiceFromMessages(alert, chatActivity, currentAccount, dialogId, options, messageSendPreview, audios, true, effectId));
+                }
                 return;
             }
         }
 
-        // 3. Check Document / Files Tab (can contain video or audio files!)
         if (currentAttachLayout == documentLayout && documentLayout != null) {
             ArrayList<String> files = documentLayout.selectedFilesOrder;
             if (files != null && !files.isEmpty()) {
@@ -210,16 +215,25 @@ public class XMediaTransformer {
                 if (!videoPaths.isEmpty()) {
                     options.add(R.drawable.menu_videocall, LocaleController.getString(R.string.XModsMTSendAsRound), () ->
                             launchRoundPathsFromAttachAlert(alert, chatActivity, currentAccount, dialogId, options, messageSendPreview, documentLayout, videoPaths, false, effectId));
-                    options.add(R.drawable.msg_secret, LocaleController.getString(R.string.XModsMTSendAsRoundBurn), () ->
-                            launchRoundPathsFromAttachAlert(alert, chatActivity, currentAccount, dialogId, options, messageSendPreview, documentLayout, videoPaths, true, effectId));
+                    if (canSelfDestruct(chatActivity)) {
+                        options.add(R.drawable.msg_secret, LocaleController.getString(R.string.XModsMTSendAsRoundBurn), () ->
+                                launchRoundPathsFromAttachAlert(alert, chatActivity, currentAccount, dialogId, options, messageSendPreview, documentLayout, videoPaths, true, effectId));
+                    }
                 } else if (!audioPaths.isEmpty()) {
                     options.add(R.drawable.msg_voice_unmuted, LocaleController.getString(R.string.XModsMTSendAsVoice), () ->
                             launchVoicePathsFromAttachAlert(alert, chatActivity, currentAccount, dialogId, options, messageSendPreview, documentLayout, audioPaths, false, effectId));
-                    options.add(R.drawable.msg_secret, LocaleController.getString(R.string.XModsMTSendAsVoiceBurn), () ->
-                            launchVoicePathsFromAttachAlert(alert, chatActivity, currentAccount, dialogId, options, messageSendPreview, documentLayout, audioPaths, true, effectId));
+                    if (canSelfDestruct(chatActivity)) {
+                        options.add(R.drawable.msg_secret, LocaleController.getString(R.string.XModsMTSendAsVoiceBurn), () ->
+                                launchVoicePathsFromAttachAlert(alert, chatActivity, currentAccount, dialogId, options, messageSendPreview, documentLayout, audioPaths, true, effectId));
+                    }
                 }
             }
         }
+    }
+
+    private static boolean canSelfDestruct(ChatActivity chatActivity) {
+        TLRPC.User user = chatActivity.getCurrentUser();
+        return user != null && !user.bot && !user.self && DialogObject.isUserDialog(chatActivity.getDialogId());
     }
 
     public static boolean onSendMessage(int currentAccount, SendMessagesHelper.SendMessageParams params) {

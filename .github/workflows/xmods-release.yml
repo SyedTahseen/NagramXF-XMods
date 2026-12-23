@@ -217,15 +217,15 @@ jobs:
 
             ### Native X-Mods included in N-Settings → X-Mods:
             - Add to Folder in All Tabs
-            - Classic Stories Header & Story Counter in Home Header
+            - Classic Stories Header
             - No Calls Blocker (Private, Group Calls, Hide Icons, Allow Outgoing toggle)
             - Delay Forward (configurable stagger delay across multiple chats)
             - Always Show Name in Chat Header & Contact Status (Mutual + Phone Country)
-            - Delete Own Messages by Category (with optional AyuGram bypass)
+            - Delete Own Messages: private chats, types and optional local copy
             - User Info Saver (zlib-compressed persistence + Backup/Restore/Clear, fixed plugin backup null handling)
             - Media Transformer (Round video & self-destructing round video, auto-split >59.95s, overlays, crop offsets, audio-to-Opus voice note conversion)
             - Spy Mode Controls (fully synced with AyuMoments Spy Settings, per-chat-type filtering & category-wise clear)
-            - Deleted Dialogs ("Deleted chat" label, optional dimmed rows, hide in forward picker & confirm warning)
+            - Deleted Dialogs ("Deleted chat" label, hide in forward picker & confirm warning)
           files: dist-apks/*.apk
           draft: false
           prerelease: false
