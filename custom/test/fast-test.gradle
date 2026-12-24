@@ -1,24 +1,22 @@
 
 // ---- X-Mods fast test build: plugin + arm64 only, no R8 ----
 androidComponents {
+    finalizeDsl { ext ->
+        // upstream's ndk abiFilters conflict with ABI splits, so drop them
+        ext.defaultConfig.ndk.abiFilters.clear()
+        ext.productFlavors.each { it.ndk.abiFilters.clear() }
+        ext.buildTypes.each { it.ndk.abiFilters.clear() }
+
+        ext.splits.abi.enable = true
+        ext.splits.abi.reset()
+        ext.splits.abi.include 'arm64-v8a'
+        ext.splits.abi.universalApk = false
+
+        ext.buildTypes.getByName('release').minifyEnabled = false
+        ext.buildTypes.getByName('release').shrinkResources = false
+        ext.lint.checkReleaseBuilds = false
+    }
     beforeVariants(selector().all()) { v ->
         if (!v.name.toLowerCase().contains('plugin')) v.enable = false
     }
-}
-android {
-    splits {
-        abi {
-            enable true
-            reset()
-            include 'arm64-v8a'
-            universalApk false
-        }
-    }
-    buildTypes {
-        release {
-            minifyEnabled false
-            shrinkResources false
-        }
-    }
-    lint { checkReleaseBuilds false }
 }
