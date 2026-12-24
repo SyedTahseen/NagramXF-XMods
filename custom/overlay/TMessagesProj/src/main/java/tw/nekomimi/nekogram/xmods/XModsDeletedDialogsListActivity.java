@@ -307,7 +307,7 @@ public class XModsDeletedDialogsListActivity extends BaseFragment {
         AlertDialog.Builder builder = new AlertDialog.Builder(context, resourceProvider);
         builder.setTitle(getString(R.string.XModsDeletedClearTitle));
         builder.setMessage(LocaleController.formatString(R.string.XModsDeletedClearConfirm, scopeLabel, count));
-        builder.setPositiveButton(getString(R.string.OK), (d, w) -> XDeletedDialogsHelper.clearDeletedDialogsForUserAsync(selectedSelfUserId, cleared -> {
+        builder.setPositiveButton(getString(R.string.Clear), (d, w) -> XDeletedDialogsHelper.clearDeletedDialogsForUserAsync(selectedSelfUserId, cleared -> {
             if (isFinishing()) return;
             BulletinFactory.of(this).createSimpleBulletin(
                     R.raw.info,

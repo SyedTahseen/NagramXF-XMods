@@ -79,6 +79,8 @@ public class XMediaTransformer {
     private static final class Target {
         ChatActivity chat;
         int account;
+        /** The gallery sheet the video preview was opened from. */
+        ChatAttachAlert viewerAlert;
         long dialogId;
         MessageObject reply;
         MessageObject top;
@@ -222,6 +224,7 @@ public class XMediaTransformer {
         target.notify = notify;
         target.scheduleDate = scheduleDate;
         target.scheduleRepeatPeriod = scheduleRepeatPeriod;
+        target.viewerAlert = viewer.getParentAlert();
         // The viewer stays open underneath, so Cancel returns to it
         viewer.xPause();
         openRound(target, item, true, once);
@@ -322,23 +325,36 @@ public class XMediaTransformer {
         }
     }
 
-    /** Closes the gallery sheet and the viewer once something is really being sent, in the same order as stock. */
+    /** Closes the viewer and the gallery sheet once something is really being sent. */
     private static void closeHosts(Target target) {
-        ChatAttachAlert alert = target.chat.chatAttachAlert;
-        if (alert != null && alert.isShowing()) {
-            alert.sent = true;
-            ChatAttachAlertPhotoLayout photos = alert.getPhotoLayout();
-            if (photos != null) {
-                // An open camera would swallow the dismiss call and leave the sheet on screen
-                photos.closeCamera(false);
-                photos.getSelectedPhotos().clear();
-                photos.getSelectedPhotosOrder().clear();
-            }
-            alert.dismiss(true);
-        }
         if (PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible()) {
             PhotoViewer.getInstance().closePhoto(false, false);
         }
+        closeSheet(target.viewerAlert);
+        if (target.chat.chatAttachAlert != target.viewerAlert) {
+            closeSheet(target.chat.chatAttachAlert);
+        }
+    }
+
+    private static void closeSheet(ChatAttachAlert alert) {
+        if (alert == null || !(alert.isShowing() || alert.attachedToParent())) {
+            return;
+        }
+        alert.sent = true;
+        ChatAttachAlertPhotoLayout photos = alert.getPhotoLayout();
+        if (photos != null) {
+            // An open camera would swallow the dismiss call and leave the sheet on screen
+            photos.closeCamera(false);
+            photos.getSelectedPhotos().clear();
+            photos.getSelectedPhotosOrder().clear();
+        }
+        alert.dismiss(true);
+        // If the normal close was ignored or never finished, remove the sheet outright
+        AndroidUtilities.runOnUIThread(() -> {
+            if (alert.isShowing() || alert.attachedToParent()) {
+                alert.dismissForHostRecreation();
+            }
+        }, 800);
     }
 
     /** Same limits as the chat's own record button: group rights and the recipient's privacy setting. */

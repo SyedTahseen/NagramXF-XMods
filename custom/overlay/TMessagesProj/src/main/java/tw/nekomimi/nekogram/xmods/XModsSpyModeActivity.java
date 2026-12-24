@@ -220,7 +220,7 @@ public class XModsSpyModeActivity extends BaseNekoXSettingsActivity {
         AlertDialog.Builder builder = new AlertDialog.Builder(context, resourceProvider);
         builder.setTitle(label);
         builder.setMessage(message);
-        builder.setPositiveButton(getString(R.string.OK), (d, w) -> XSpyModeHelper.clearCategoryAsync(currentAccount, category, cleared -> {
+        builder.setPositiveButton(getString(R.string.Clear), (d, w) -> XSpyModeHelper.clearCategoryAsync(currentAccount, category, cleared -> {
             if (isFinishing()) return;
             BulletinFactory.of(this).createSimpleBulletin(
                     R.raw.info,
@@ -229,7 +229,9 @@ public class XModsSpyModeActivity extends BaseNekoXSettingsActivity {
             refreshStats();
         }));
         builder.setNegativeButton(getString(R.string.Cancel), null);
-        showDialog(builder.create());
+        AlertDialog confirm = builder.create();
+        showDialog(confirm);
+        confirm.redPositive();
     }
 
     private void confirmClearLastSeen() {
@@ -239,7 +241,7 @@ public class XModsSpyModeActivity extends BaseNekoXSettingsActivity {
         AlertDialog.Builder builder = new AlertDialog.Builder(context, resourceProvider);
         builder.setTitle(label);
         builder.setMessage(LocaleController.formatString(R.string.XModsSpyClearConfirm, label, stats.lastSeenTotal));
-        builder.setPositiveButton(getString(R.string.OK), (d, w) -> XSpyModeHelper.clearLastSeenAsync(cleared -> {
+        builder.setPositiveButton(getString(R.string.Clear), (d, w) -> XSpyModeHelper.clearLastSeenAsync(cleared -> {
             if (isFinishing()) return;
             BulletinFactory.of(this).createSimpleBulletin(
                     R.raw.info,
@@ -248,7 +250,9 @@ public class XModsSpyModeActivity extends BaseNekoXSettingsActivity {
             refreshStats();
         }));
         builder.setNegativeButton(getString(R.string.Cancel), null);
-        showDialog(builder.create());
+        AlertDialog confirm = builder.create();
+        showDialog(confirm);
+        confirm.redPositive();
     }
 
     private void confirmClearAll() {
@@ -258,7 +262,7 @@ public class XModsSpyModeActivity extends BaseNekoXSettingsActivity {
         AlertDialog.Builder builder = new AlertDialog.Builder(context, resourceProvider);
         builder.setTitle(getString(R.string.XModsSpyClearAll));
         builder.setMessage(LocaleController.formatString(R.string.XModsSpyClearAllConfirm, total));
-        builder.setPositiveButton(getString(R.string.OK), (d, w) -> XSpyModeHelper.clearAllSpyDataAsync(currentAccount, cleared -> {
+        builder.setPositiveButton(getString(R.string.Clear), (d, w) -> XSpyModeHelper.clearAllSpyDataAsync(currentAccount, cleared -> {
             if (isFinishing()) return;
             BulletinFactory.of(this).createSimpleBulletin(
                     R.raw.info,

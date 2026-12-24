@@ -150,7 +150,7 @@ public class XModsUserInfoActivity extends BaseNekoXSettingsActivity {
         AlertDialog.Builder builder = new AlertDialog.Builder(context, resourceProvider);
         builder.setTitle(getString(R.string.XModsUserInfoClear));
         builder.setMessage(getString(R.string.XModsUserInfoClearConfirm));
-        builder.setPositiveButton(getString(R.string.OK), (d, w) -> {
+        builder.setPositiveButton(getString(R.string.Clear), (d, w) -> {
             XUserInfoSaver.clearAll();
             if (listAdapter != null) {
                 listAdapter.notifyDataSetChanged();
@@ -158,7 +158,9 @@ public class XModsUserInfoActivity extends BaseNekoXSettingsActivity {
             BulletinFactory.of(this).createSimpleBulletin(R.raw.info, getString(R.string.XModsUserInfoCleared)).show();
         });
         builder.setNegativeButton(getString(R.string.Cancel), null);
-        showDialog(builder.create());
+        AlertDialog confirm = builder.create();
+        showDialog(confirm);
+        confirm.redPositive();
     }
 
     @Override

@@ -230,7 +230,7 @@ patch_file(
             "Feature 2: offset story avatars when home drawer is enabled",
             "once",
             "        dialogStoriesCell.setMenuItemsOffset(isArchive() ? dp(68) : dpf2(16.66f));",
-            "        dialogStoriesCell.setMenuItemsOffset((isArchive() || useHomeDrawer()) ? dp(68) : dpf2(16.66f));",
+            "        dialogStoriesCell.setMenuItemsOffset((isArchive() || (useHomeDrawer() && XModsConfig.classicStoriesHeader.Bool())) ? dp(68) : dpf2(16.66f));",
         ),
         (
             "Feature 2: refresh classic stories header onResume",
@@ -241,7 +241,7 @@ patch_file(
             "    public void onResume() {\n"
             "        super.onResume();\n"
             "        if (dialogStoriesCell != null) {\n"
-            "            dialogStoriesCell.setMenuItemsOffset((isArchive() || useHomeDrawer()) ? dp(68) : dpf2(16.66f));\n"
+            "            dialogStoriesCell.setMenuItemsOffset((isArchive() || (useHomeDrawer() && XModsConfig.classicStoriesHeader.Bool())) ? dp(68) : dpf2(16.66f));\n"
             "            if (dialogStoriesCellVisible) {\n"
             "                dialogStoriesCell.updateItems(false, true);\n"
             "            }\n"
