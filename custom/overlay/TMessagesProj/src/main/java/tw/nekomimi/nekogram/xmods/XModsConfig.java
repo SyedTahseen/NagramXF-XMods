@@ -91,17 +91,6 @@ public class XModsConfig {
     public static final XConfigItem deletedDialogsHideInForward = add("xmodsDeletedDialogsHideInForward", configTypeBool, true);
     public static final XConfigItem deletedDialogsConfirmForward = add("xmodsDeletedDialogsConfirmForward", configTypeBool, true);
 
-    public static final XConfigItem transcribeService = add("xmodsTranscribeService", configTypeInt, 0);
-    public static final XConfigItem transcribeFallback = add("xmodsTranscribeFallback", configTypeInt, 0);
-    public static final XConfigItem transcribeSpeakers = add("xmodsTranscribeSpeakers", configTypeBool, true);
-    public static final XConfigItem transcribeThinking = add("xmodsTranscribeThinking", configTypeBool, false);
-    public static final XConfigItem transcribeMistralKey = add("xmodsTranscribeMistralKey", configTypeString, "");
-    public static final XConfigItem transcribeDeepgramKey = add("xmodsTranscribeDeepgramKey", configTypeString, "");
-    public static final XConfigItem transcribeAssemblyKey = add("xmodsTranscribeAssemblyKey", configTypeString, "");
-    public static final XConfigItem transcribeGeminiKey = add("xmodsTranscribeGeminiKey", configTypeString, "");
-
-    public static final XConfigItem displayScale = add("xmodsDisplayScale", configTypeInt, 100);
-
     static {
         load();
     }
