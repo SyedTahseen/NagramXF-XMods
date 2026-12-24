@@ -337,7 +337,7 @@ public class XMediaTransformer {
     }
 
     private static void closeSheet(ChatAttachAlert alert) {
-        if (alert == null || !(alert.isShowing() || alert.attachedToParent())) {
+        if (alert == null || !alert.isShowing()) {
             return;
         }
         alert.sent = true;
@@ -351,7 +351,7 @@ public class XMediaTransformer {
         alert.dismiss(true);
         // If the normal close was ignored or never finished, remove the sheet outright
         AndroidUtilities.runOnUIThread(() -> {
-            if (alert.isShowing() || alert.attachedToParent()) {
+            if (alert.isShowing()) {
                 alert.dismissForHostRecreation();
             }
         }, 800);
