@@ -227,6 +227,12 @@ patch_file(
             "            if (folderId == 1 || filterTabsView != null && getFilterTabsVisibilityFactor(false) > 0.5f && (filterTabsView.currentTabIsDefault() || XModsConfig.addToFolderAllTabs.Bool()) && !FiltersListBottomSheet.getCanAddDialogFilters(this, selectedDialogs).isEmpty()) {",
         ),
         (
+            "Feature 2: offset story avatars when home drawer is enabled",
+            "once",
+            "        dialogStoriesCell.setMenuItemsOffset(isArchive() ? dp(68) : dpf2(16.66f));",
+            "        dialogStoriesCell.setMenuItemsOffset((isArchive() || useHomeDrawer()) ? dp(68) : dpf2(16.66f));",
+        ),
+        (
             "Feature 2: refresh classic stories header onResume",
             "once",
             "    public void onResume() {\n"
@@ -241,12 +247,6 @@ patch_file(
             "            }\n"
             "        }\n"
             "        updateHomeDrawerAvailability();",
-        ),
-        (
-            "Feature 2: offset story avatars when home drawer is enabled",
-            "once",
-            "        dialogStoriesCell.setMenuItemsOffset(isArchive() ? dp(68) : dpf2(16.66f));",
-            "        dialogStoriesCell.setMenuItemsOffset((isArchive() || useHomeDrawer()) ? dp(68) : dpf2(16.66f));",
         ),
         (
             "Feature 10: hide deleted dialogs in forward list",

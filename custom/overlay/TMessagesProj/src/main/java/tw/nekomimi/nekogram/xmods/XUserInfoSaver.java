@@ -5,6 +5,7 @@ import android.text.TextUtils;
 import org.json.JSONObject;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
+import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
 
 import java.io.ByteArrayOutputStream;
@@ -26,7 +27,9 @@ public class XUserInfoSaver {
 
     private static final String FILE_NAME = "xmods_user_info.dat";
     private static final Object LOCK = new Object();
+    private static final Object FILE_LOCK = new Object();
     private static Map<String, JSONObject> cache;
+    private static boolean savePending;
 
     private static File getStorageFile() {
         return new File(ApplicationLoader.getFilesDirFixed(), FILE_NAME);
@@ -47,7 +50,7 @@ public class XUserInfoSaver {
             if (root != null) {
                 loadIntoMap(root, cache);
                 if (sanitizeMap(cache)) {
-                    saveLocked();
+                    scheduleSaveLocked();
                 }
             }
         } catch (Exception e) {
@@ -55,32 +58,51 @@ public class XUserInfoSaver {
         }
     }
 
-    private static void saveLocked() {
-        if (cache == null) {
-            return;
+    // Must be called while holding LOCK. Several changes in a row share one write.
+    private static void scheduleSaveLocked() {
+        if (!savePending) {
+            savePending = true;
+            Utilities.globalQueue.postRunnable(XUserInfoSaver::writeToDisk);
         }
-        File file = getStorageFile();
-        File tmp = new File(file.getParentFile(), FILE_NAME + ".tmp");
-        try {
-            JSONObject root = new JSONObject();
-            for (Map.Entry<String, JSONObject> entry : cache.entrySet()) {
-                root.put(entry.getKey(), entry.getValue());
-            }
-            byte[] encoded = compressZlib(root.toString().getBytes(StandardCharsets.UTF_8));
-            try (FileOutputStream fos = new FileOutputStream(tmp)) {
-                fos.write(encoded);
-                fos.flush();
-            }
-            if (!tmp.renameTo(file)) {
-                try (FileOutputStream fos = new FileOutputStream(file)) {
+    }
+
+    private static void writeToDisk() {
+        synchronized (FILE_LOCK) {
+            try {
+                String json;
+                synchronized (LOCK) {
+                    savePending = false;
+                    JSONObject root = new JSONObject();
+                    for (Map.Entry<String, JSONObject> entry : cache.entrySet()) {
+                        root.put(entry.getKey(), entry.getValue());
+                    }
+                    json = root.toString();
+                }
+                File file = getStorageFile();
+                File tmp = new File(file.getParentFile(), FILE_NAME + ".tmp");
+                byte[] encoded = compressZlib(json.getBytes(StandardCharsets.UTF_8));
+                try (FileOutputStream fos = new FileOutputStream(tmp)) {
                     fos.write(encoded);
                     fos.flush();
                 }
-                tmp.delete();
+                if (!tmp.renameTo(file)) {
+                    try (FileOutputStream fos = new FileOutputStream(file)) {
+                        fos.write(encoded);
+                        fos.flush();
+                    }
+                    tmp.delete();
+                }
+            } catch (Exception e) {
+                FileLog.e(e);
             }
-        } catch (Exception e) {
-            FileLog.e(e);
         }
+    }
+
+    private static boolean sameSavedFields(JSONObject a, JSONObject b) {
+        return TextUtils.equals(optNullableString(a, "registration_month"), optNullableString(b, "registration_month"))
+                && TextUtils.equals(optNullableString(a, "phone_country"), optNullableString(b, "phone_country"))
+                && a.optInt("name_change_date", 0) == b.optInt("name_change_date", 0)
+                && a.optInt("photo_change_date", 0) == b.optInt("photo_change_date", 0);
     }
 
     public static TLRPC.PeerSettings onSavePeerSettings(long dialogId, TLRPC.PeerSettings settings) {
@@ -98,8 +120,13 @@ public class XUserInfoSaver {
                 mergePreciousInt(cur, prev, "name_change_date");
                 mergePreciousInt(cur, prev, "photo_change_date");
             }
-            cache.put(key, cur);
-            saveLocked();
+            boolean changed = prev != null
+                    ? !sameSavedFields(prev, cur)
+                    : !sameSavedFields(new JSONObject(), cur);
+            if (changed) {
+                cache.put(key, cur);
+                scheduleSaveLocked();
+            }
             applyPreciousFields(settings, cur);
             return settings;
         }
@@ -136,11 +163,13 @@ public class XUserInfoSaver {
     }
 
     public static void clearAll() {
-        synchronized (LOCK) {
-            cache = new LinkedHashMap<>();
-            File file = getStorageFile();
-            if (file.exists()) {
-                file.delete();
+        synchronized (FILE_LOCK) {
+            synchronized (LOCK) {
+                cache = new LinkedHashMap<>();
+                File file = getStorageFile();
+                if (file.exists()) {
+                    file.delete();
+                }
             }
         }
     }
@@ -190,7 +219,7 @@ public class XUserInfoSaver {
                     imported++;
                 }
             }
-            saveLocked();
+            scheduleSaveLocked();
             return new int[]{imported, cache.size()};
         }
     }
