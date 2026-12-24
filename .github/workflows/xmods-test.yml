@@ -100,6 +100,7 @@ jobs:
         env:
           COMMIT_ID: test
           BUILD_TIMESTAMP: '1700000000'
+          NATIVE_TARGET: arm64-v8a
         run: bash gradlew :TMessagesProj:assembleRelease --build-cache
 
       - name: Collect APK
