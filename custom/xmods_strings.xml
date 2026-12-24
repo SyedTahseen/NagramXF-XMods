@@ -78,15 +78,9 @@
     <string name="xmodsMediaTransformerEnabled">Enable Media Transformer</string>
     <string name="xmodsMediaTransformerEnabledDesc">Hold Send on videos/audio to send as round video notes, voice notes, or self-destructing</string>
     <string name="XModsMediaTransformerSettings">Media Transformer Settings</string>
-    <string name="XModsMTRoundOverlays">Round Video Appearance</string>
     <string name="XModsMTRoundCrop">Round Video Framing</string>
     <string name="XModsMTVoiceSection">Voice Conversion</string>
-    <string name="xmodsMTBlurEnabled">Edge Vignette Overlay</string>
-    <string name="xmodsMTPlaneEnabled">Telegram Plane Sticker</string>
-    <string name="xmodsMTTextEnabled">Watermark Overlay</string>
     <string name="xmodsMTVoiceWaveformEnabled">Procedural Waveform Fallback</string>
-    <string name="xmodsMTVignetteColor">Vignette Color (Hex)</string>
-    <string name="xmodsMTVignetteAlpha">Vignette Opacity (%)</string>
     <string name="xmodsMTCropH">Horizontal Crop Offset (%)</string>
     <string name="xmodsMTCropV">Vertical Crop Offset (%)</string>
     <string name="XModsMTSendAsRound">Send as round video</string>

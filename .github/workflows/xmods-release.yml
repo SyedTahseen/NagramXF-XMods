@@ -223,7 +223,7 @@ jobs:
             - Always Show Name in Chat Header & Contact Status (Mutual + Phone Country)
             - Delete Own Messages: private chats, types and optional local copy
             - User Info Saver (zlib-compressed persistence + Backup/Restore/Clear, fixed plugin backup null handling)
-            - Media Transformer (Round video & self-destructing round video, auto-split >59.95s, overlays, crop offsets, audio-to-Opus voice note conversion)
+            - Media Transformer (Round video & self-destructing round video, auto-split >59.95s, Telegram’s own video note overlay, crop offsets, audio-to-Opus voice note conversion)
             - Spy Mode Controls (fully synced with AyuMoments Spy Settings, per-chat-type filtering & category-wise clear)
             - Deleted Dialogs ("Deleted chat" label, hide in forward picker & confirm warning)
           files: dist-apks/*.apk

@@ -39,25 +39,6 @@ public class XModsMediaTransformerActivity extends BaseNekoXSettingsActivity {
     private final CellGroup cellGroup = new CellGroup(this);
     private ListAdapter listAdapter;
 
-    private final AbstractConfigCell headerOverlays = cellGroup.appendCell(new ConfigCellHeader(getString(R.string.XModsMTRoundOverlays)));
-    private final AbstractConfigCell blurEnabledRow = cellGroup.appendCell(new ConfigCellTextCheck(XModsConfig.mtBlurEnabled));
-    private final AbstractConfigCell vignetteColorRow = cellGroup.appendCell(new ConfigCellTextInput(
-            getString(R.string.xmodsMTVignetteColor),
-            XModsConfig.mtVignetteColor,
-            "#000000",
-            null,
-            XModsConfig::sanitizeHex
-    ));
-    private final AbstractConfigCell vignetteAlphaRow = cellGroup.appendCell(new ConfigCellTextInput(
-            getString(R.string.xmodsMTVignetteAlpha),
-            XModsConfig.mtVignetteAlpha,
-            "0 - 100",
-            () -> showIntDialog(getString(R.string.xmodsMTVignetteAlpha), XModsConfig.mtVignetteAlpha, 0, 100, this::refreshAlphaRow)
-    ));
-    private final AbstractConfigCell planeEnabledRow = cellGroup.appendCell(new ConfigCellTextCheck(XModsConfig.mtPlaneEnabled));
-    private final AbstractConfigCell textEnabledRow = cellGroup.appendCell(new ConfigCellTextCheck(XModsConfig.mtTextEnabled));
-    private final AbstractConfigCell dividerOverlays = cellGroup.appendCell(new ConfigCellDivider());
-
     private final AbstractConfigCell headerCrop = cellGroup.appendCell(new ConfigCellHeader(getString(R.string.XModsMTRoundCrop)));
     private final AbstractConfigCell cropHRow = cellGroup.appendCell(new ConfigCellTextInput(
             getString(R.string.xmodsMTCropH),
@@ -120,11 +101,6 @@ public class XModsMediaTransformerActivity extends BaseNekoXSettingsActivity {
         return view;
     }
 
-    private void refreshAlphaRow() {
-        int idx = cellGroup.rows.indexOf(vignetteAlphaRow);
-        if (listAdapter != null && idx >= 0) listAdapter.notifyItemChanged(idx);
-    }
-
     private void refreshCropHRows() {
         int idx = cellGroup.rows.indexOf(cropHRow);
         if (listAdapter != null && idx >= 0) listAdapter.notifyItemChanged(idx);
@@ -133,18 +109,6 @@ public class XModsMediaTransformerActivity extends BaseNekoXSettingsActivity {
     private void refreshCropVRows() {
         int idx = cellGroup.rows.indexOf(cropVRow);
         if (listAdapter != null && idx >= 0) listAdapter.notifyItemChanged(idx);
-    }
-
-    private void showIntDialog(String title, XModsConfig.XConfigItem item, int min, int max, Runnable onSaved) {
-        Context context = getParentActivity();
-        if (context == null) return;
-        EditTextBoldCursor editText = createNumericEditText(context, String.valueOf(item.Int()), min + " - " + max, false);
-        showEditDialog(context, title, editText, () -> {
-            int val = Integer.parseInt(editText.getText().toString().trim());
-            if (val < min || val > max) throw new IllegalArgumentException();
-            item.setConfigInt(val);
-            onSaved.run();
-        });
     }
 
     private void showFloatDialog(String title, XModsConfig.XConfigItem item, float min, float max, Runnable onSaved) {
@@ -213,11 +177,7 @@ public class XModsMediaTransformerActivity extends BaseNekoXSettingsActivity {
         protected void onBindDefaultViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
             AbstractConfigCell cell = cellGroup.rows.get(position);
             if (holder.itemView instanceof TextSettingsCell tsc) {
-                if (cell == vignetteColorRow) {
-                    tsc.setTextAndValue(getString(R.string.xmodsMTVignetteColor), XModsConfig.getVignetteHex(), cellGroup.needSetDivider(cell));
-                } else if (cell == vignetteAlphaRow) {
-                    tsc.setTextAndValue(getString(R.string.xmodsMTVignetteAlpha), XModsConfig.getVignetteAlpha() + "%", cellGroup.needSetDivider(cell));
-                } else if (cell == cropHRow) {
+                if (cell == cropHRow) {
                     tsc.setTextAndValue(getString(R.string.xmodsMTCropH), String.format(Locale.US, "%.0f%%", XModsConfig.getCropH()), cellGroup.needSetDivider(cell));
                 } else if (cell == cropVRow) {
                     tsc.setTextAndValue(getString(R.string.xmodsMTCropV), String.format(Locale.US, "%.0f%%", XModsConfig.getCropV()), cellGroup.needSetDivider(cell));

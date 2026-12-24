@@ -1,12 +1,8 @@
 package tw.nekomimi.nekogram.xmods;
 
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
-import android.graphics.Canvas;
-import android.graphics.Color;
-import android.graphics.Paint;
-import android.graphics.RadialGradient;
-import android.graphics.Shader;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ExecutorService;
+import org.telegram.utils.recorder.round.XRoundVideoConverter;
 import android.media.MediaCodec;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
@@ -15,7 +11,6 @@ import android.text.TextUtils;
 
 import org.telegram.messenger.AccountInstance;
 import org.telegram.messenger.AndroidUtilities;
-import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.FileLog;
@@ -46,7 +41,6 @@ import org.telegram.ui.MessageSendPreview;
 import org.telegram.ui.PhotoViewer;
 
 import java.io.File;
-import java.io.FileOutputStream;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -57,7 +51,6 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public class XMediaTransformer {
 
-    public static final int ROUND_SIZE = 640;
     public static final long ROUND_CHUNK_MS = 59950L;
     public static final int SELF_DESTRUCT_TTL = Integer.MAX_VALUE;
     private static final int PCM_FRAME_BYTES = 1920;
@@ -66,6 +59,8 @@ public class XMediaTransformer {
     private static final int MODE_NONE = 0;
     private static final int MODE_ROUND = 1;
     private static final int MODE_ROUND_BURN = 2;
+
+    private static final ExecutorService ROUND_EXECUTOR = Executors.newSingleThreadExecutor();
 
     private static int pendingPhotoViewerMode = MODE_NONE;
     private static long pendingPhotoViewerTs = 0L;
@@ -398,7 +393,7 @@ public class XMediaTransformer {
                 LocaleController.getString(R.string.XModsMTPreparingRound)
         ).show();
 
-        Utilities.globalQueue.postRunnable(() -> {
+        ROUND_EXECUTOR.execute(() -> {
             MediaMetadataRetriever retriever = new MediaMetadataRetriever();
             try {
                 retriever.setDataSource(path);
@@ -428,52 +423,45 @@ public class XMediaTransformer {
                 }
 
                 MediaController.CropState cropState = existingCrop != null ? existingCrop : buildAutomaticCrop(width, height, rotation);
-                ArrayList<VideoEditedInfo.MediaEntity> entities = buildRoundEntities(currentAccount);
+                File cacheDir = FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE);
+                cacheDir.mkdirs();
 
                 for (int idx = 0; idx < chunkCount; idx++) {
                     long segStartMs = startMs + idx * ROUND_CHUNK_MS;
                     long segEndMs = Math.min(endMs, segStartMs + ROUND_CHUNK_MS);
-                    long segDurMs = Math.max(500L, segEndMs - segStartMs);
+                    long segDurMs = segEndMs - segStartMs;
+                    if (idx > 0 && segDurMs < 500L) {
+                        break;
+                    }
+
+                    File output = new File(cacheDir, Integer.MIN_VALUE + "_" + SharedConfig.getLastLocalId() + ".mp4");
+                    SharedConfig.saveConfig();
+                    XRoundVideoConverter.convert(path, output, segStartMs, segEndMs, cropState);
+                    final String outputPath = output.getAbsolutePath();
 
                     VideoEditedInfo info = new VideoEditedInfo();
-                    info.originalPath = path;
-                    info.originalWidth = width;
-                    info.originalHeight = height;
-                    info.rotationValue = rotation;
-                    info.resultWidth = ROUND_SIZE;
-                    info.resultHeight = ROUND_SIZE;
+                    info.originalPath = outputPath;
+                    info.originalWidth = XRoundVideoConverter.OUTPUT_SIZE;
+                    info.originalHeight = XRoundVideoConverter.OUTPUT_SIZE;
+                    info.resultWidth = XRoundVideoConverter.OUTPUT_SIZE;
+                    info.resultHeight = XRoundVideoConverter.OUTPUT_SIZE;
                     info.roundVideo = true;
-                    info.framerate = 30;
-                    info.originalDuration = durationMs;
+                    info.framerate = XRoundVideoConverter.FRAME_RATE;
+                    info.originalDuration = segDurMs;
                     info.estimatedDuration = segDurMs;
-                    info.bitrate = calculateRoundBitrate(segDurMs);
-                    info.estimatedSize = Math.max(64 * 1024L, (info.bitrate / 8L) * (segDurMs / 1000L));
-                    info.cropState = cropState;
-                    info.mediaEntities = entities != null ? new ArrayList<>(entities) : null;
-
-                    if (chunkCount > 1 || customStartMs >= 0 || customEndMs > 0) {
-                        info.startTime = segStartMs * 1000L;
-                        info.endTime = segEndMs * 1000L;
-                    } else {
-                        info.startTime = -1;
-                        info.endTime = -1;
-                    }
+                    info.estimatedSize = output.length();
+                    info.startTime = -1;
+                    info.endTime = -1;
 
                     final int sendTtl = selfDestruct ? SELF_DESTRUCT_TTL : 0;
-                    if (selfDestruct) {
-                        PENDING_ROUND_TTLS.put(path, SELF_DESTRUCT_TTL);
-                    }
-
-                    final long postDelay = idx * 450L;
-                    final VideoEditedInfo finalInfo = info;
                     AndroidUtilities.runOnUIThread(() -> {
                         if (selfDestruct) {
-                            PENDING_ROUND_TTLS.put(path, SELF_DESTRUCT_TTL);
+                            PENDING_ROUND_TTLS.put(outputPath, SELF_DESTRUCT_TTL);
                         }
                         SendMessagesHelper.prepareSendingVideo(
                                 AccountInstance.getInstance(currentAccount),
-                                path,
-                                finalInfo,
+                                outputPath,
+                                info,
                                 null,
                                 null,
                                 dialogId,
@@ -494,7 +482,7 @@ public class XMediaTransformer {
                                 effectId,
                                 0L
                         );
-                    }, postDelay);
+                    });
                 }
             } catch (Exception e) {
                 FileLog.e(e);
@@ -505,17 +493,6 @@ public class XMediaTransformer {
                 } catch (Exception ignored) {}
             }
         });
-    }
-
-    public static int calculateRoundBitrate(long durationMs) {
-        long sec = Math.max(1L, (durationMs + 500L) / 1000L);
-        if (sec <= 38L) {
-            return 1_800_000;
-        }
-        if (sec >= 58L) {
-            return 1_150_000;
-        }
-        return Math.round(1_800_000f - ((sec - 38f) / 20f) * 650_000f);
     }
 
     private static MediaController.CropState buildAutomaticCrop(int origW, int origH, int rotation) {
@@ -545,130 +522,12 @@ public class XMediaTransformer {
         crop.cropPy = normV * maxDy;
         crop.cropScale = 1f;
         crop.cropRotate = 0f;
-        crop.transformWidth = ROUND_SIZE;
-        crop.transformHeight = ROUND_SIZE;
+        crop.transformWidth = XRoundVideoConverter.OUTPUT_SIZE;
+        crop.transformHeight = XRoundVideoConverter.OUTPUT_SIZE;
         crop.transformRotation = 0;
         crop.mirrored = false;
         crop.useMatrix = null;
         return crop;
-    }
-
-    private static ArrayList<VideoEditedInfo.MediaEntity> buildRoundEntities(int currentAccount) {
-        boolean blur = XModsConfig.mtBlurEnabled.Bool();
-        boolean plane = XModsConfig.mtPlaneEnabled.Bool();
-        boolean text = XModsConfig.mtTextEnabled.Bool();
-        if (!blur && !plane && !text) {
-            return null;
-        }
-
-        ArrayList<VideoEditedInfo.MediaEntity> list = new ArrayList<>();
-        File cacheDir = FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE);
-        cacheDir.mkdirs();
-
-        if (blur) {
-            try {
-                int alphaPct = XModsConfig.getVignetteAlpha();
-                if (alphaPct > 0) {
-                    int baseColor = Color.parseColor(XModsConfig.getVignetteHex());
-                    int alphaInt = Math.round(alphaPct * 255f / 100f);
-                    int edgeColor = Color.argb(alphaInt, Color.red(baseColor), Color.green(baseColor), Color.blue(baseColor));
-                    int[] colors = new int[]{0, 0, edgeColor};
-                    float[] stops = new float[]{0f, 0.999375f, 1f};
-
-                    Bitmap bmp = Bitmap.createBitmap(ROUND_SIZE, ROUND_SIZE, Bitmap.Config.ARGB_8888);
-                    Canvas canvas = new Canvas(bmp);
-                    Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                    paint.setShader(new RadialGradient(320f, 320f, 320.1f, colors, stops, Shader.TileMode.CLAMP));
-                    canvas.drawRect(0f, 0f, ROUND_SIZE, ROUND_SIZE, paint);
-
-                    File vignetteFile = new File(cacheDir, "vna_paint_" + System.currentTimeMillis() + ".png");
-                    try (FileOutputStream fos = new FileOutputStream(vignetteFile)) {
-                        bmp.compress(Bitmap.CompressFormat.PNG, 100, fos);
-                    }
-                    bmp.recycle();
-
-                    VideoEditedInfo.MediaEntity e = new VideoEditedInfo.MediaEntity();
-                    e.type = VideoEditedInfo.MediaEntity.TYPE_PHOTO;
-                    e.subType = 16;
-                    e.x = 0f;
-                    e.y = 0f;
-                    e.width = 1f;
-                    e.height = 1f;
-                    e.viewWidth = ROUND_SIZE;
-                    e.viewHeight = ROUND_SIZE;
-                    e.segmentedPath = vignetteFile.getAbsolutePath();
-                    e.text = vignetteFile.getAbsolutePath();
-                    list.add(e);
-                }
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
-        }
-
-        if (plane) {
-            try {
-                File planeFile = new File(cacheDir, "xmods_plane_logo.json");
-                if (!planeFile.exists() || planeFile.length() == 0) {
-                    try (var in = ApplicationLoader.applicationContext.getResources().openRawResource(R.raw.plane_logo_plain);
-                         FileOutputStream fos = new FileOutputStream(planeFile)) {
-                        byte[] buf = new byte[4096];
-                        int n;
-                        while ((n = in.read(buf)) != -1) {
-                            fos.write(buf, 0, n);
-                        }
-                    }
-                }
-                VideoEditedInfo.MediaEntity e = new VideoEditedInfo.MediaEntity();
-                e.type = VideoEditedInfo.MediaEntity.TYPE_STICKER;
-                e.subType = 1;
-                e.x = 0f;
-                e.y = 0.8365f;
-                e.width = 0.1635f;
-                e.height = 0.1635f;
-                e.viewWidth = 128;
-                e.viewHeight = 128;
-                e.text = planeFile.getAbsolutePath();
-                e.segmentedPath = planeFile.getAbsolutePath();
-                list.add(e);
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
-        }
-
-        if (text) {
-            try {
-                File textFile = new File(cacheDir, "vna_text_overlay.png");
-                if (!textFile.exists() || textFile.length() == 0) {
-                    Bitmap src = BitmapFactory.decodeResource(ApplicationLoader.applicationContext.getResources(), R.raw.round_blur_overlay_text);
-                    if (src != null) {
-                        Bitmap scaled = Bitmap.createScaledBitmap(src, 155, 155, true);
-                        try (FileOutputStream fos = new FileOutputStream(textFile)) {
-                            scaled.compress(Bitmap.CompressFormat.PNG, 100, fos);
-                        }
-                        if (scaled != src) scaled.recycle();
-                        src.recycle();
-                    }
-                }
-                if (textFile.exists()) {
-                    VideoEditedInfo.MediaEntity e = new VideoEditedInfo.MediaEntity();
-                    e.type = VideoEditedInfo.MediaEntity.TYPE_PHOTO;
-                    e.subType = 16;
-                    e.x = 0.7578f;
-                    e.y = 0.7578f;
-                    e.width = 0.2422f;
-                    e.height = 0.2422f;
-                    e.viewWidth = 155;
-                    e.viewHeight = 155;
-                    e.text = textFile.getAbsolutePath();
-                    e.segmentedPath = textFile.getAbsolutePath();
-                    list.add(e);
-                }
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
-        }
-
-        return list.isEmpty() ? null : list;
     }
 
     private static void downloadAndConvertVoice(
@@ -932,7 +791,7 @@ public class XMediaTransformer {
         }
     }
 
-    private static short[] decodeToMono48k(ByteBuffer buf, int byteCount, int srcRate, int channels) {
+    public static short[] decodeToMono48k(ByteBuffer buf, int byteCount, int srcRate, int channels) {
         int frames = (byteCount / 2) / channels;
         if (frames <= 0) {
             return new short[0];
