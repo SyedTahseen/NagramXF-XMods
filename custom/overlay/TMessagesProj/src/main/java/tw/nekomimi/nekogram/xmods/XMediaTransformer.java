@@ -1,11 +1,9 @@
 package tw.nekomimi.nekogram.xmods;
 
-import java.util.concurrent.Executors;
-import java.util.concurrent.ExecutorService;
-import org.telegram.utils.recorder.round.XRoundVideoConverter;
-import android.media.MediaCodec;
-import android.media.MediaExtractor;
-import android.media.MediaFormat;
+import android.app.Activity;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.media.MediaMetadataRetriever;
 import android.text.TextUtils;
 
@@ -19,6 +17,7 @@ import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
+import org.telegram.messenger.SendMessageChatArguments;
 import org.telegram.messenger.SendMessagesHelper;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
@@ -26,6 +25,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.messenger.VideoEditedInfo;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.utils.settings.SharedSettings;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.BulletinFactory;
@@ -41,44 +41,74 @@ import org.telegram.ui.MessageSendPreview;
 import org.telegram.ui.PhotoViewer;
 
 import java.io.File;
-import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Locale;
-import java.util.Map;
-import java.util.Random;
-import java.util.concurrent.ConcurrentHashMap;
 
 public class XMediaTransformer {
 
     public static final long ROUND_CHUNK_MS = 59950L;
     public static final int SELF_DESTRUCT_TTL = Integer.MAX_VALUE;
-    private static final int PCM_FRAME_BYTES = 1920;
-    private static final int VOICE_SAMPLE_RATE = 48000;
+    private static final long ROUND_MAX_BYTES = 8 * 1024 * 1024;
+    private static final long CHUNK_STAGGER_MS = 700L;
 
-    private static final int MODE_NONE = 0;
-    private static final int MODE_ROUND = 1;
-    private static final int MODE_ROUND_BURN = 2;
+    private static boolean pendingPhotoViewerRound;
+    private static long pendingPhotoViewerTs;
 
-    private static final ExecutorService ROUND_EXECUTOR = Executors.newSingleThreadExecutor();
+    /** One video or audio file picked by the user. */
+    private static final class Item {
+        String path;
+        MessageObject message;
+        VideoEditedInfo edits;
+        MediaController.CropState crop;
 
-    private static int pendingPhotoViewerMode = MODE_NONE;
-    private static long pendingPhotoViewerTs = 0L;
+        Item(String path) {
+            this.path = path;
+        }
+    }
 
-    private static final Map<String, Integer> PENDING_ROUND_TTLS = new ConcurrentHashMap<>();
-    private static final Map<String, Integer> PENDING_VOICE_TTLS = new ConcurrentHashMap<>();
+    /** Where to send, captured when the user picks the menu item. */
+    private static final class Target {
+        ChatActivity chat;
+        int account;
+        long dialogId;
+        MessageObject reply;
+        MessageObject top;
+        ChatActivity.ReplyQuote quote;
+        SendMessageChatArguments chatArgs;
+        long monoForumPeer;
+        long effectId;
+        boolean notify = true;
+        int scheduleDate;
+        int scheduleRepeatPeriod;
+
+        static Target of(ChatActivity chat, int account, long effectId) {
+            Target target = new Target();
+            target.chat = chat;
+            target.account = account;
+            target.dialogId = chat.getDialogId();
+            target.top = chat.getThreadMessage();
+            target.reply = chat.getReplyMessage() != null ? chat.getReplyMessage() : target.top;
+            target.quote = chat.getReplyQuote();
+            target.chatArgs = chat.getMessageChatSendParams();
+            target.monoForumPeer = chat.getSendMonoForumPeerId();
+            target.effectId = effectId;
+            return target;
+        }
+
+        void clearReplyPanel() {
+            if (reply != null && reply != top) {
+                chat.hideFieldPanel(false);
+            }
+        }
+    }
 
     public static void addPhotoViewerOptions(ItemOptions options, boolean isCurrentVideo) {
         if (options == null || !isCurrentVideo || !XModsConfig.mediaTransformerEnabled.Bool()) {
             return;
         }
         options.add(R.drawable.menu_videocall, LocaleController.getString(R.string.XModsMTSendAsRound), () -> {
-            pendingPhotoViewerMode = MODE_ROUND;
-            pendingPhotoViewerTs = System.currentTimeMillis();
-            PhotoViewer.getInstance().xTriggerSend();
-        });
-        options.add(R.drawable.msg_secret, LocaleController.getString(R.string.XModsMTSendAsRoundBurn), () -> {
-            pendingPhotoViewerMode = MODE_ROUND_BURN;
+            pendingPhotoViewerRound = true;
             pendingPhotoViewerTs = System.currentTimeMillis();
             PhotoViewer.getInstance().xTriggerSend();
         });
@@ -95,53 +125,29 @@ public class XMediaTransformer {
             int scheduleDate,
             int scheduleRepeatPeriod
     ) {
-        int mode = pendingPhotoViewerMode;
-        long age = System.currentTimeMillis() - pendingPhotoViewerTs;
-        pendingPhotoViewerMode = MODE_NONE;
-        pendingPhotoViewerTs = 0L;
-
-        if (mode == MODE_NONE || age > 10000L || !XModsConfig.mediaTransformerEnabled.Bool()) {
+        boolean round = pendingPhotoViewerRound && System.currentTimeMillis() - pendingPhotoViewerTs <= 10_000L;
+        pendingPhotoViewerRound = false;
+        if (!round || !XModsConfig.mediaTransformerEnabled.Bool() || parentChatActivity == null
+                || imagesArrLocals == null || currentIndex < 0 || currentIndex >= imagesArrLocals.size()) {
             return false;
         }
-        if (parentChatActivity == null || imagesArrLocals == null || currentIndex < 0 || currentIndex >= imagesArrLocals.size()) {
-            return false;
-        }
-        Object obj = imagesArrLocals.get(currentIndex);
-        String path = null;
+        Item item = new Item(null);
         if (videoEditedInfo != null && !TextUtils.isEmpty(videoEditedInfo.originalPath)) {
-            path = videoEditedInfo.originalPath;
-        } else if (obj instanceof MediaController.PhotoEntry entry) {
-            path = entry.path;
+            item.path = videoEditedInfo.originalPath;
+        } else if (imagesArrLocals.get(currentIndex) instanceof MediaController.PhotoEntry entry) {
+            item.path = entry.path;
         }
-        if (TextUtils.isEmpty(path)) {
+        if (TextUtils.isEmpty(item.path)) {
             return false;
         }
-        final boolean selfDestruct = (mode == MODE_ROUND_BURN);
-        if (selfDestruct && !canSelfDestruct(parentChatActivity)) {
-            showError(parentChatActivity, R.string.XModsMTRoundError);
-            return true;
-        }
-        final long dialogId = parentChatActivity.getDialogId();
-        final MessageObject replyToMsg = parentChatActivity.getThreadMessage();
-        final long startMs = videoEditedInfo != null && videoEditedInfo.startTime > 0 ? videoEditedInfo.startTime / 1000L : -1L;
-        final long endMs = videoEditedInfo != null && videoEditedInfo.endTime > 0 ? videoEditedInfo.endTime / 1000L : -1L;
-        final MediaController.CropState existingCrop = videoEditedInfo != null ? videoEditedInfo.cropState : null;
-
-        processVideoToRound(
-                parentChatActivity,
-                currentAccount,
-                dialogId,
-                replyToMsg,
-                path,
-                startMs,
-                endMs,
-                existingCrop,
-                selfDestruct,
-                notify,
-                scheduleDate,
-                scheduleRepeatPeriod,
-                0L
-        );
+        item.edits = videoEditedInfo;
+        item.crop = videoEditedInfo != null ? videoEditedInfo.cropState : null;
+        Target target = Target.of(parentChatActivity, currentAccount, 0L);
+        target.notify = notify;
+        target.scheduleDate = scheduleDate;
+        target.scheduleRepeatPeriod = scheduleRepeatPeriod;
+        // Let the viewer close before the editor opens on top of the chat.
+        AndroidUtilities.runOnUIThread(() -> openRound(target, item, true, false), 250);
         return true;
     }
 
@@ -167,61 +173,77 @@ public class XMediaTransformer {
                 || chatActivity.getChatMode() == ChatActivity.MODE_SCHEDULED) {
             return;
         }
-
+        ArrayList<Item> items = new ArrayList<>();
+        boolean video = true;
         if (currentAttachLayout == photoLayout || currentAttachLayout == photoPreviewLayout) {
-            ArrayList<MediaController.PhotoEntry> videos = collectSelectedVideos(photoLayout);
-            if (!videos.isEmpty()) {
-                options.add(R.drawable.menu_videocall, LocaleController.getString(R.string.XModsMTSendAsRound), () ->
-                        launchRoundFromAttachAlert(alert, chatActivity, currentAccount, dialogId, options, messageSendPreview, photoLayout, videos, false, effectId));
-                if (canSelfDestruct(chatActivity)) {
-                    options.add(R.drawable.msg_secret, LocaleController.getString(R.string.XModsMTSendAsRoundBurn), () ->
-                            launchRoundFromAttachAlert(alert, chatActivity, currentAccount, dialogId, options, messageSendPreview, photoLayout, videos, true, effectId));
+            for (MediaController.PhotoEntry entry : collectSelectedVideos(photoLayout)) {
+                Item item = new Item(entry.path);
+                item.edits = entry.editedInfo;
+                item.crop = entry.editedInfo != null && entry.editedInfo.cropState != null ? entry.editedInfo.cropState : entry.cropState;
+                items.add(item);
+            }
+        } else if (audioLayout != null && currentAttachLayout == audioLayout) {
+            video = false;
+            for (MessageObject message : audioLayout.getSelected()) {
+                Item item = new Item(resolveLocalAudioPath(currentAccount, message));
+                item.message = message;
+                items.add(item);
+            }
+        } else if (documentLayout != null && currentAttachLayout == documentLayout) {
+            for (String path : documentLayout.selectedFilesOrder) {
+                if (isVideoPath(path)) {
+                    items.add(new Item(path));
                 }
-                return;
+            }
+            if (items.isEmpty()) {
+                video = false;
+                for (String path : documentLayout.selectedFilesOrder) {
+                    if (isAudioPath(path)) {
+                        items.add(new Item(path));
+                    }
+                }
             }
         }
-
-        if (currentAttachLayout == audioLayout && audioLayout != null) {
-            ArrayList<MessageObject> audios = audioLayout.getSelected();
-            if (audios != null && !audios.isEmpty()) {
-                options.add(R.drawable.msg_voice_unmuted, LocaleController.getString(R.string.XModsMTSendAsVoice), () ->
-                        launchVoiceFromMessages(alert, chatActivity, currentAccount, dialogId, options, messageSendPreview, audios, false, effectId));
-                if (canSelfDestruct(chatActivity)) {
-                    options.add(R.drawable.msg_secret, LocaleController.getString(R.string.XModsMTSendAsVoiceBurn), () ->
-                            launchVoiceFromMessages(alert, chatActivity, currentAccount, dialogId, options, messageSendPreview, audios, true, effectId));
-                }
-                return;
-            }
+        if (items.isEmpty()) {
+            return;
         }
+        final boolean isVideo = video;
+        final int icon = isVideo ? R.drawable.menu_videocall : R.drawable.msg_voice_unmuted;
+        final int title = isVideo ? R.string.XModsMTSendAsRound : R.string.XModsMTSendAsVoice;
+        options.add(icon, LocaleController.getString(title), () ->
+                launch(alert, chatActivity, currentAccount, options, messageSendPreview, items, isVideo, false, effectId));
+        // A single item gets its "view once" switch inside the editor.
+        if (items.size() > 1 && canSelfDestruct(chatActivity)) {
+            final int burnTitle = isVideo ? R.string.XModsMTSendAsRoundBurn : R.string.XModsMTSendAsVoiceBurn;
+            options.add(R.drawable.msg_secret, LocaleController.getString(burnTitle), () ->
+                    launch(alert, chatActivity, currentAccount, options, messageSendPreview, items, isVideo, true, effectId));
+        }
+    }
 
-        if (currentAttachLayout == documentLayout && documentLayout != null) {
-            ArrayList<String> files = documentLayout.selectedFilesOrder;
-            if (files != null && !files.isEmpty()) {
-                ArrayList<String> videoPaths = new ArrayList<>();
-                ArrayList<String> audioPaths = new ArrayList<>();
-                for (int i = 0; i < files.size(); i++) {
-                    String p = files.get(i);
-                    if (isVideoPath(p)) {
-                        videoPaths.add(p);
-                    } else if (isAudioPath(p)) {
-                        audioPaths.add(p);
-                    }
-                }
-                if (!videoPaths.isEmpty()) {
-                    options.add(R.drawable.menu_videocall, LocaleController.getString(R.string.XModsMTSendAsRound), () ->
-                            launchRoundPathsFromAttachAlert(alert, chatActivity, currentAccount, dialogId, options, messageSendPreview, documentLayout, videoPaths, false, effectId));
-                    if (canSelfDestruct(chatActivity)) {
-                        options.add(R.drawable.msg_secret, LocaleController.getString(R.string.XModsMTSendAsRoundBurn), () ->
-                                launchRoundPathsFromAttachAlert(alert, chatActivity, currentAccount, dialogId, options, messageSendPreview, documentLayout, videoPaths, true, effectId));
-                    }
-                } else if (!audioPaths.isEmpty()) {
-                    options.add(R.drawable.msg_voice_unmuted, LocaleController.getString(R.string.XModsMTSendAsVoice), () ->
-                            launchVoicePathsFromAttachAlert(alert, chatActivity, currentAccount, dialogId, options, messageSendPreview, documentLayout, audioPaths, false, effectId));
-                    if (canSelfDestruct(chatActivity)) {
-                        options.add(R.drawable.msg_secret, LocaleController.getString(R.string.XModsMTSendAsVoiceBurn), () ->
-                                launchVoicePathsFromAttachAlert(alert, chatActivity, currentAccount, dialogId, options, messageSendPreview, documentLayout, audioPaths, true, effectId));
-                    }
-                }
+    private static void launch(
+            ChatAttachAlert alert,
+            ChatActivity chatActivity,
+            int currentAccount,
+            ItemOptions options,
+            MessageSendPreview preview,
+            ArrayList<Item> items,
+            boolean video,
+            boolean once,
+            long effectId
+    ) {
+        Target target = Target.of(chatActivity, currentAccount, effectId);
+        dismissAlertAndPreview(alert, options, preview);
+        alert.dismiss(true);
+        boolean edit = items.size() == 1;
+        for (Item item : items) {
+            if (video) {
+                openRound(target, item, edit, once);
+            } else if (!TextUtils.isEmpty(item.path) && new File(item.path).exists()) {
+                openVoice(target, item.path, edit, once);
+            } else if (item.message != null && item.message.getDocument() != null) {
+                downloadVoice(target, item.message, edit, once);
+            } else {
+                showError(chatActivity, R.string.XModsMTVoiceError);
             }
         }
     }
@@ -231,133 +253,246 @@ public class XMediaTransformer {
         return user != null && !user.bot && !user.self && DialogObject.isUserDialog(chatActivity.getDialogId());
     }
 
-    public static boolean onSendMessage(int currentAccount, SendMessagesHelper.SendMessageParams params) {
-        if (params == null) {
-            return false;
-        }
-        String key = null;
-        if (params.videoEditedInfo != null && !TextUtils.isEmpty(params.videoEditedInfo.originalPath)) {
-            key = params.videoEditedInfo.originalPath;
-        } else if (!TextUtils.isEmpty(params.path)) {
-            key = params.path;
-        }
-        if (key != null) {
-            Integer roundTtl = PENDING_ROUND_TTLS.remove(key);
-            if (roundTtl != null) {
-                params.ttl = roundTtl;
-                if (params.videoEditedInfo != null) {
-                    params.videoEditedInfo.roundVideo = true;
+    private static void openRound(Target target, Item item, boolean edit, boolean once) {
+        Utilities.globalQueue.postRunnable(() -> {
+            MediaMetadataRetriever retriever = new MediaMetadataRetriever();
+            try {
+                retriever.setDataSource(item.path);
+                int rawWidth = parseIntSafe(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH), 0);
+                int rawHeight = parseIntSafe(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT), 0);
+                int rotation = parseIntSafe(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION), 0);
+                long duration = parseIntSafe(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION), 0);
+                if (rawWidth <= 0 || rawHeight <= 0 || duration <= 0) {
+                    showError(target.chat, R.string.XModsMTRoundError);
+                    return;
                 }
+                XMediaEditor.Source source = new XMediaEditor.Source();
+                source.path = item.path;
+                source.video = true;
+                boolean swap = rotation == 90 || rotation == 270;
+                source.width = swap ? rawHeight : rawWidth;
+                source.height = swap ? rawWidth : rawHeight;
+                source.durationMs = duration;
+                source.crop = item.crop;
+                if (item.edits != null) {
+                    source.startMs = item.edits.startTime > 0 ? item.edits.startTime / 1000L : -1;
+                    source.endMs = item.edits.endTime > 0 ? Math.min(duration, item.edits.endTime / 1000L) : -1;
+                    source.muted = item.edits.muted || item.edits.volume <= 0f;
+                }
+                AndroidUtilities.runOnUIThread(() -> {
+                    XMediaEditor.Callback send = result -> sendRound(target, item, source, rawWidth, rawHeight, rotation, result);
+                    Activity activity = target.chat.getParentActivity();
+                    if (edit && activity != null && !activity.isFinishing()) {
+                        new XMediaEditor(activity, source, canSelfDestruct(target.chat), send).show();
+                    } else if (!edit) {
+                        send.send(defaults(source, once));
+                    }
+                });
+            } catch (Exception e) {
+                FileLog.e(e);
+                showError(target.chat, R.string.XModsMTRoundError);
+            } finally {
+                try {
+                    retriever.release();
+                } catch (Exception ignored) {}
             }
-            Integer voiceTtl = PENDING_VOICE_TTLS.remove(key);
-            if (voiceTtl != null) {
-                params.ttl = voiceTtl;
-            }
-        }
-        return false;
+        });
     }
 
-    private static void launchRoundFromAttachAlert(
-            ChatAttachAlert alert,
-            ChatActivity chatActivity,
-            int currentAccount,
-            long dialogId,
-            ItemOptions options,
-            MessageSendPreview preview,
-            ChatAttachAlertPhotoLayout photoLayout,
-            ArrayList<MediaController.PhotoEntry> videos,
-            boolean selfDestruct,
-            long effectId
-    ) {
-        dismissAlertAndPreview(alert, options, preview);
-        if (photoLayout != null) {
-            photoLayout.getSelectedPhotos().clear();
-            photoLayout.getSelectedPhotosOrder().clear();
-        }
-        alert.dismiss(true);
-
-        MessageObject replyTo = chatActivity.getThreadMessage();
-        for (int i = 0; i < videos.size(); i++) {
-            MediaController.PhotoEntry entry = videos.get(i);
-            long startMs = entry.editedInfo != null && entry.editedInfo.startTime > 0 ? entry.editedInfo.startTime / 1000L : -1L;
-            long endMs = entry.editedInfo != null && entry.editedInfo.endTime > 0 ? entry.editedInfo.endTime / 1000L : -1L;
-            MediaController.CropState crop = entry.editedInfo != null ? entry.editedInfo.cropState : entry.cropState;
-            processVideoToRound(chatActivity, currentAccount, dialogId, replyTo, entry.path, startMs, endMs, crop, selfDestruct, true, 0, 0, effectId);
-        }
-    }
-
-    private static void launchRoundPathsFromAttachAlert(
-            ChatAttachAlert alert,
-            ChatActivity chatActivity,
-            int currentAccount,
-            long dialogId,
-            ItemOptions options,
-            MessageSendPreview preview,
-            ChatAttachAlertDocumentLayout docLayout,
-            ArrayList<String> paths,
-            boolean selfDestruct,
-            long effectId
-    ) {
-        dismissAlertAndPreview(alert, options, preview);
-        if (docLayout != null) {
-            docLayout.selectedFilesOrder.clear();
-        }
-        alert.dismiss(true);
-
-        MessageObject replyTo = chatActivity.getThreadMessage();
-        for (int i = 0; i < paths.size(); i++) {
-            processVideoToRound(chatActivity, currentAccount, dialogId, replyTo, paths.get(i), -1L, -1L, null, selfDestruct, true, 0, 0, effectId);
-        }
-    }
-
-    private static void launchVoiceFromMessages(
-            ChatAttachAlert alert,
-            ChatActivity chatActivity,
-            int currentAccount,
-            long dialogId,
-            ItemOptions options,
-            MessageSendPreview preview,
-            ArrayList<MessageObject> audios,
-            boolean selfDestruct,
-            long effectId
-    ) {
-        dismissAlertAndPreview(alert, options, preview);
-        alert.dismiss(true);
-
-        MessageObject replyTo = chatActivity.getThreadMessage();
-        for (int i = 0; i < audios.size(); i++) {
-            MessageObject msg = audios.get(i);
-            String path = resolveLocalAudioPath(currentAccount, msg);
-            if (!TextUtils.isEmpty(path) && new File(path).exists()) {
-                convertAndSendVoice(chatActivity, currentAccount, dialogId, replyTo, path, selfDestruct, effectId);
-            } else if (msg != null && msg.getDocument() != null) {
-                downloadAndConvertVoice(chatActivity, currentAccount, dialogId, replyTo, msg, selfDestruct, effectId);
+    /** Result for items sent without the editor: keep their gallery edits, otherwise center crop. */
+    private static XMediaEditor.Result defaults(XMediaEditor.Source source, boolean once) {
+        XMediaEditor.Result result = new XMediaEditor.Result();
+        result.startMs = Math.max(0, source.startMs);
+        result.endMs = source.endMs > 0 ? source.endMs : source.durationMs;
+        result.once = once;
+        result.muted = source.muted;
+        if (source.video) {
+            if (source.crop != null) {
+                result.crop = source.crop.clone();
+            } else {
+                float side = Math.min(source.width, source.height);
+                result.crop = new MediaController.CropState();
+                result.crop.cropPw = side / source.width;
+                result.crop.cropPh = side / source.height;
             }
         }
+        return result;
     }
 
-    private static void launchVoicePathsFromAttachAlert(
-            ChatAttachAlert alert,
-            ChatActivity chatActivity,
-            int currentAccount,
-            long dialogId,
-            ItemOptions options,
-            MessageSendPreview preview,
-            ChatAttachAlertDocumentLayout docLayout,
-            ArrayList<String> paths,
-            boolean selfDestruct,
-            long effectId
-    ) {
-        dismissAlertAndPreview(alert, options, preview);
-        if (docLayout != null) {
-            docLayout.selectedFilesOrder.clear();
-        }
-        alert.dismiss(true);
+    static int chunkCount(long lengthMs) {
+        // A tail shorter than one second is dropped instead of becoming its own note.
+        return (int) Math.max(1, (lengthMs - 1000 + ROUND_CHUNK_MS) / ROUND_CHUNK_MS);
+    }
 
-        MessageObject replyTo = chatActivity.getThreadMessage();
-        for (int i = 0; i < paths.size(); i++) {
-            convertAndSendVoice(chatActivity, currentAccount, dialogId, replyTo, paths.get(i), selfDestruct, effectId);
+    private static void sendRound(Target target, Item item, XMediaEditor.Source source,
+                                  int rawWidth, int rawHeight, int rotation, XMediaEditor.Result result) {
+        final int size = XModsConfig.getRoundSize();
+        final int ttl = result.once && canSelfDestruct(target.chat) ? SELF_DESTRUCT_TTL : 0;
+        result.crop.transformWidth = size;
+        result.crop.transformHeight = size;
+        final int count = chunkCount(result.endMs - result.startMs);
+        target.clearReplyPanel();
+        Utilities.globalQueue.postRunnable(() -> {
+            for (int i = 0; i < count; i++) {
+                long start = result.startMs + i * ROUND_CHUNK_MS;
+                long end = Math.min(result.endMs, start + ROUND_CHUNK_MS);
+                long length = end - start;
+
+                VideoEditedInfo info = new VideoEditedInfo();
+                if (item.edits != null) {
+                    info.filterState = item.edits.filterState;
+                    info.paintPath = item.edits.paintPath;
+                    info.blurPath = item.edits.blurPath;
+                    info.mediaEntities = item.edits.mediaEntities;
+                }
+                info.originalPath = item.path;
+                info.originalWidth = rawWidth;
+                info.originalHeight = rawHeight;
+                info.rotationValue = rotation;
+                info.originalDuration = source.durationMs * 1000L;
+                info.startTime = start * 1000L;
+                info.endTime = end * 1000L;
+                info.estimatedDuration = length;
+                info.resultWidth = size;
+                info.resultHeight = size;
+                info.framerate = 30;
+                float scale = size / 480f;
+                long bitrate = (long) (SharedSettings.roundVideoVideoBitrate.get() * scale * scale);
+                long cap = ROUND_MAX_BYTES * 8000L / Math.max(1000L, length) - 64_000L;
+                info.bitrate = info.originalBitrate = (int) Math.max(200_000L, Math.min(bitrate, cap));
+                info.estimatedSize = Math.max(1L, (info.bitrate + 64_000L) / 8 * length / 1000);
+                info.roundVideo = true;
+                info.xRoundMask = true;
+                info.volume = result.muted ? 0f : 1f;
+                info.cropState = result.crop;
+                info.thumb = createThumb(item.path, start, source, result.crop);
+
+                // prepareSendingVideo works on its own thread, so stagger parts to keep their order.
+                AndroidUtilities.runOnUIThread(() -> SendMessagesHelper.prepareSendingVideo(
+                        AccountInstance.getInstance(target.account), item.path, info, null, null,
+                        target.dialogId, target.reply, target.top, null, target.quote, null, ttl, null,
+                        target.notify, target.scheduleDate, target.scheduleRepeatPeriod, false, false, null,
+                        target.chatArgs, target.effectId, 0L, target.monoForumPeer, null
+                ), i * CHUNK_STAGGER_MS);
+            }
+        });
+    }
+
+    /** Cropped first frame, so the placeholder matches the note. Null falls back to the stock thumbnail. */
+    private static Bitmap createThumb(String path, long timeMs, XMediaEditor.Source source, MediaController.CropState crop) {
+        MediaMetadataRetriever retriever = new MediaMetadataRetriever();
+        try {
+            retriever.setDataSource(path);
+            Bitmap frame = retriever.getFrameAtTime(timeMs * 1000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+            if (frame == null) {
+                return null;
+            }
+            boolean sideways = crop.transformRotation % 180 != 0;
+            float width = sideways ? source.height : source.width;
+            float height = sideways ? source.width : source.height;
+            float side = Math.min(crop.cropPw * width, crop.cropPh * height) / Math.max(1f, crop.cropScale);
+            Bitmap thumb = Bitmap.createBitmap(320, 320, Bitmap.Config.ARGB_8888);
+            new Canvas(thumb).drawBitmap(frame, XMediaEditor.cropMatrix(frame.getWidth(), frame.getHeight(), width, height,
+                    side, 0.5f - crop.cropPx, 0.5f - crop.cropPy, crop.transformRotation, crop.mirrored, 320),
+                    new Paint(Paint.FILTER_BITMAP_FLAG));
+            frame.recycle();
+            return thumb;
+        } catch (Exception e) {
+            FileLog.e(e);
+            return null;
+        } finally {
+            try {
+                retriever.release();
+            } catch (Exception ignored) {}
         }
+    }
+
+    private static void openVoice(Target target, String path, boolean edit, boolean once) {
+        Utilities.globalQueue.postRunnable(() -> {
+            MediaMetadataRetriever retriever = new MediaMetadataRetriever();
+            try {
+                retriever.setDataSource(path);
+                long duration = parseIntSafe(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION), 0);
+                if (duration <= 0) {
+                    showError(target.chat, R.string.XModsMTVoiceError);
+                    return;
+                }
+                XMediaEditor.Source source = new XMediaEditor.Source();
+                source.path = path;
+                source.durationMs = duration;
+                AndroidUtilities.runOnUIThread(() -> {
+                    XMediaEditor.Callback send = result -> sendVoice(target, path, result);
+                    Activity activity = target.chat.getParentActivity();
+                    if (edit && activity != null && !activity.isFinishing()) {
+                        new XMediaEditor(activity, source, canSelfDestruct(target.chat), send).show();
+                    } else if (!edit) {
+                        send.send(defaults(source, once));
+                    }
+                });
+            } catch (Exception e) {
+                FileLog.e(e);
+                showError(target.chat, R.string.XModsMTVoiceError);
+            } finally {
+                try {
+                    retriever.release();
+                } catch (Exception ignored) {}
+            }
+        });
+    }
+
+    private static void sendVoice(Target target, String sourcePath, XMediaEditor.Result result) {
+        MediaController mc = MediaController.getInstance();
+        if (mc.isRecordingAudio()) {
+            showError(target.chat, R.string.XModsMTVoiceError);
+            return;
+        }
+        BulletinFactory.of(target.chat).createSimpleBulletin(
+                R.raw.info, LocaleController.getString(R.string.XModsMTCreatingVoice)).show();
+        final boolean once = result.once && canSelfDestruct(target.chat);
+        target.clearReplyPanel();
+
+        mc.xEncodeOnRecordQueue(XModsConfig.getVoiceBitrate(), () -> {
+            File audioDir = FileLoader.getDirectory(FileLoader.MEDIA_DIR_AUDIO);
+            audioDir.mkdirs();
+
+            TLRPC.TL_document voice = new TLRPC.TL_document();
+            voice.file_reference = new byte[0];
+            voice.dc_id = Integer.MIN_VALUE;
+            voice.id = SharedConfig.getLastLocalId();
+            voice.user_id = UserConfig.getInstance(target.account).getClientUserId();
+            voice.mime_type = "audio/ogg";
+            SharedConfig.saveConfig();
+
+            File output = new File(audioDir, System.currentTimeMillis() + "_" + FileLoader.getAttachFileName(voice));
+            double duration = XAudioTools.toOpus(mc, sourcePath, output, result.startMs * 1000L, result.endMs * 1000L);
+            if (duration <= 0 || output.length() == 0) {
+                output.delete();
+                showError(target.chat, R.string.XModsMTVoiceError);
+                return;
+            }
+            voice.date = ConnectionsManager.getInstance(target.account).getCurrentTime();
+            voice.size = output.length();
+            TLRPC.TL_documentAttributeAudio attribute = new TLRPC.TL_documentAttributeAudio();
+            attribute.voice = true;
+            attribute.duration = duration;
+            attribute.waveform = MediaController.getWaveform(output.getAbsolutePath());
+            if (attribute.waveform != null) {
+                attribute.flags |= 4;
+            }
+            voice.attributes.add(attribute);
+
+            AndroidUtilities.runOnUIThread(() -> {
+                SendMessagesHelper.SendMessageParams params = SendMessagesHelper.SendMessageParams.of(
+                        voice, null, output.getAbsolutePath(), target.dialogId, target.reply, target.top,
+                        null, null, null, null, target.notify, target.scheduleDate,
+                        target.scheduleRepeatPeriod, once ? SELF_DESTRUCT_TTL : 0, null, null, false);
+                params.replyQuote = target.quote;
+                params.sendMessageChatArguments = target.chatArgs;
+                params.monoForumPeer = target.monoForumPeer;
+                params.effect_id = target.effectId;
+                SendMessagesHelper.getInstance(target.account).sendMessage(params);
+            });
+        });
     }
 
     private static void dismissAlertAndPreview(ChatAttachAlert alert, ItemOptions options, MessageSendPreview preview) {
@@ -369,176 +504,9 @@ public class XMediaTransformer {
         } catch (Exception ignored) {}
     }
 
-    public static void processVideoToRound(
-            BaseFragment fragment,
-            int currentAccount,
-            long dialogId,
-            MessageObject replyToMsg,
-            String path,
-            long customStartMs,
-            long customEndMs,
-            MediaController.CropState existingCrop,
-            boolean selfDestruct,
-            boolean notify,
-            int scheduleDate,
-            int scheduleRepeatPeriod,
-            long effectId
-    ) {
-        if (TextUtils.isEmpty(path) || !new File(path).exists()) {
-            showError(fragment, R.string.XModsMTRoundError);
-            return;
-        }
-        BulletinFactory.of(fragment).createSimpleBulletin(
-                R.raw.info,
-                LocaleController.getString(R.string.XModsMTPreparingRound)
-        ).show();
-
-        ROUND_EXECUTOR.execute(() -> {
-            MediaMetadataRetriever retriever = new MediaMetadataRetriever();
-            try {
-                retriever.setDataSource(path);
-                long durationMs = parseLongSafe(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION), 0L);
-                int width = parseIntSafe(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH), 0);
-                int height = parseIntSafe(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT), 0);
-                int rotation = parseIntSafe(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION), 0);
-                if (width <= 0 || height <= 0 || durationMs <= 0) {
-                    showError(fragment, R.string.XModsMTRoundError);
-                    return;
-                }
-
-                long startMs = customStartMs >= 0 ? customStartMs : 0L;
-                long endMs = customEndMs > startMs ? Math.min(customEndMs, durationMs) : durationMs;
-                long totalMs = Math.max(500L, endMs - startMs);
-
-                final int chunkCount = (int) Math.max(1, Math.ceil((double) totalMs / ROUND_CHUNK_MS));
-                if (chunkCount > 1) {
-                    AndroidUtilities.runOnUIThread(() -> {
-                        if (fragment.getParentActivity() != null && !fragment.getParentActivity().isFinishing()) {
-                            BulletinFactory.of(fragment).createSimpleBulletin(
-                                    R.raw.info,
-                                    LocaleController.formatString(R.string.XModsMTSplittingRound, chunkCount)
-                            ).show();
-                        }
-                    });
-                }
-
-                MediaController.CropState cropState = existingCrop != null ? existingCrop : buildAutomaticCrop(width, height, rotation);
-                File cacheDir = FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE);
-                cacheDir.mkdirs();
-
-                for (int idx = 0; idx < chunkCount; idx++) {
-                    long segStartMs = startMs + idx * ROUND_CHUNK_MS;
-                    long segEndMs = Math.min(endMs, segStartMs + ROUND_CHUNK_MS);
-                    long segDurMs = segEndMs - segStartMs;
-                    if (idx > 0 && segDurMs < 500L) {
-                        break;
-                    }
-
-                    File output = new File(cacheDir, Integer.MIN_VALUE + "_" + SharedConfig.getLastLocalId() + ".mp4");
-                    SharedConfig.saveConfig();
-                    XRoundVideoConverter.convert(path, output, segStartMs, segEndMs, cropState);
-                    final String outputPath = output.getAbsolutePath();
-
-                    VideoEditedInfo info = new VideoEditedInfo();
-                    info.originalPath = outputPath;
-                    info.originalWidth = XRoundVideoConverter.OUTPUT_SIZE;
-                    info.originalHeight = XRoundVideoConverter.OUTPUT_SIZE;
-                    info.resultWidth = XRoundVideoConverter.OUTPUT_SIZE;
-                    info.resultHeight = XRoundVideoConverter.OUTPUT_SIZE;
-                    info.roundVideo = true;
-                    info.framerate = XRoundVideoConverter.FRAME_RATE;
-                    info.originalDuration = segDurMs;
-                    info.estimatedDuration = segDurMs;
-                    info.estimatedSize = output.length();
-                    info.startTime = -1;
-                    info.endTime = -1;
-
-                    final int sendTtl = selfDestruct ? SELF_DESTRUCT_TTL : 0;
-                    AndroidUtilities.runOnUIThread(() -> {
-                        if (selfDestruct) {
-                            PENDING_ROUND_TTLS.put(outputPath, SELF_DESTRUCT_TTL);
-                        }
-                        SendMessagesHelper.prepareSendingVideo(
-                                AccountInstance.getInstance(currentAccount),
-                                outputPath,
-                                info,
-                                null,
-                                null,
-                                dialogId,
-                                replyToMsg,
-                                null,
-                                null,
-                                null,
-                                null,
-                                sendTtl,
-                                null,
-                                notify,
-                                scheduleDate,
-                                scheduleRepeatPeriod,
-                                false,
-                                false,
-                                null,
-                                null,
-                                effectId,
-                                0L
-                        );
-                    });
-                }
-            } catch (Exception e) {
-                FileLog.e(e);
-                showError(fragment, R.string.XModsMTRoundError);
-            } finally {
-                try {
-                    retriever.release();
-                } catch (Exception ignored) {}
-            }
-        });
-    }
-
-    private static MediaController.CropState buildAutomaticCrop(int origW, int origH, int rotation) {
-        int dispW = (rotation == 90 || rotation == 270) ? origH : origW;
-        int dispH = (rotation == 90 || rotation == 270) ? origW : origH;
-        if (dispW <= 0 || dispH <= 0) {
-            return null;
-        }
-        float cropPw;
-        float cropPh;
-        if (dispW >= dispH) {
-            cropPw = (float) dispH / (float) dispW;
-            cropPh = 1f;
-        } else {
-            cropPw = 1f;
-            cropPh = (float) dispW / (float) dispH;
-        }
-        float maxDx = Math.max(0f, (1f - cropPw) / 2f);
-        float maxDy = Math.max(0f, (1f - cropPh) / 2f);
-        float normH = (XModsConfig.getCropH() - 50f) / 50f;
-        float normV = (XModsConfig.getCropV() - 50f) / 50f;
-
-        MediaController.CropState crop = new MediaController.CropState();
-        crop.cropPw = cropPw;
-        crop.cropPh = cropPh;
-        crop.cropPx = normH * maxDx;
-        crop.cropPy = normV * maxDy;
-        crop.cropScale = 1f;
-        crop.cropRotate = 0f;
-        crop.transformWidth = XRoundVideoConverter.OUTPUT_SIZE;
-        crop.transformHeight = XRoundVideoConverter.OUTPUT_SIZE;
-        crop.transformRotation = 0;
-        crop.mirrored = false;
-        crop.useMatrix = null;
-        return crop;
-    }
-
-    private static void downloadAndConvertVoice(
-            BaseFragment fragment,
-            int currentAccount,
-            long dialogId,
-            MessageObject replyToMsg,
-            MessageObject msg,
-            boolean selfDestruct,
-            long effectId
-    ) {
+    private static void downloadVoice(Target target, MessageObject msg, boolean edit, boolean once) {
+        final BaseFragment fragment = target.chat;
+        final int currentAccount = target.account;
         BulletinFactory.of(fragment).createSimpleBulletin(
                 R.raw.info,
                 LocaleController.getString(R.string.XModsMTDownloadingVoice)
@@ -565,7 +533,7 @@ public class XMediaTransformer {
                 nc.removeObserver(delegateHolder[0], NotificationCenter.fileLoadFailed);
                 File path = fl.getPathToMessage(msg.messageOwner);
                 if (path != null && path.exists()) {
-                    convertAndSendVoice(fragment, currentAccount, dialogId, replyToMsg, path.getAbsolutePath(), selfDestruct, effectId);
+                    openVoice(target, path.getAbsolutePath(), edit, once);
                 } else {
                     showError(fragment, R.string.XModsMTVoiceError);
                 }
@@ -589,271 +557,6 @@ public class XMediaTransformer {
                 showError(fragment, R.string.XModsMTDownloadTimeout);
             }
         }, 120_000L);
-    }
-
-    public static void convertAndSendVoice(
-            BaseFragment fragment,
-            int currentAccount,
-            long dialogId,
-            MessageObject replyToMsg,
-            String sourcePath,
-            boolean selfDestruct,
-            long effectId
-    ) {
-        if (TextUtils.isEmpty(sourcePath) || !new File(sourcePath).exists()) {
-            showError(fragment, R.string.XModsMTVoiceError);
-            return;
-        }
-        BulletinFactory.of(fragment).createSimpleBulletin(
-                R.raw.info,
-                LocaleController.getString(R.string.XModsMTCreatingVoice)
-        ).show();
-
-        Utilities.globalQueue.postRunnable(() -> {
-            MediaController mc = MediaController.getInstance();
-            File audioDir = FileLoader.getDirectory(FileLoader.MEDIA_DIR_AUDIO);
-            audioDir.mkdirs();
-
-            TLRPC.TL_document voiceDoc = new TLRPC.TL_document();
-            voiceDoc.file_reference = new byte[0];
-            voiceDoc.dc_id = Integer.MIN_VALUE;
-            voiceDoc.id = SharedConfig.getLastLocalId();
-            voiceDoc.user_id = UserConfig.getInstance(currentAccount).getClientUserId();
-            voiceDoc.mime_type = "audio/ogg";
-            SharedConfig.saveConfig();
-
-            File outFile = new File(audioDir, System.currentTimeMillis() + "_" + FileLoader.getAttachFileName(voiceDoc));
-            double durationSec = transcodeAudioToOggOpus(mc, sourcePath, outFile.getAbsolutePath());
-            if (durationSec <= 0 || !outFile.exists() || outFile.length() == 0) {
-                if (outFile.exists()) outFile.delete();
-                showError(fragment, R.string.XModsMTVoiceError);
-                return;
-            }
-
-            byte[] waveform = MediaController.getWaveform(outFile.getAbsolutePath());
-            if (waveform == null && XModsConfig.mtVoiceWaveformEnabled.Bool()) {
-                waveform = generateProceduralWaveform(63, outFile.getName().hashCode());
-            }
-
-            voiceDoc.date = ConnectionsManager.getInstance(currentAccount).getCurrentTime();
-            voiceDoc.size = outFile.length();
-            TLRPC.TL_documentAttributeAudio attr = new TLRPC.TL_documentAttributeAudio();
-            attr.voice = true;
-            attr.duration = durationSec;
-            if (waveform != null) {
-                attr.waveform = waveform;
-                attr.flags |= 4;
-            }
-            voiceDoc.attributes.add(attr);
-
-            final String outPath = outFile.getAbsolutePath();
-            final int ttl = selfDestruct ? SELF_DESTRUCT_TTL : 0;
-            if (selfDestruct) {
-                PENDING_VOICE_TTLS.put(outPath, SELF_DESTRUCT_TTL);
-            }
-
-            AndroidUtilities.runOnUIThread(() -> {
-                SendMessagesHelper.SendMessageParams params = SendMessagesHelper.SendMessageParams.of(
-                        voiceDoc,
-                        null,
-                        outPath,
-                        dialogId,
-                        replyToMsg,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        true,
-                        0,
-                        0,
-                        ttl,
-                        null,
-                        null,
-                        false
-                );
-                params.effect_id = effectId;
-                SendMessagesHelper.getInstance(currentAccount).sendMessage(params);
-            });
-        });
-    }
-
-    private static double transcodeAudioToOggOpus(MediaController mc, String inputPath, String outputOggPath) {
-        MediaExtractor extractor = new MediaExtractor();
-        MediaCodec decoder = null;
-        boolean encoderStarted = false;
-        try {
-            extractor.setDataSource(inputPath);
-            int audioTrack = -1;
-            MediaFormat format = null;
-            for (int i = 0; i < extractor.getTrackCount(); i++) {
-                MediaFormat f = extractor.getTrackFormat(i);
-                String mime = f.getString(MediaFormat.KEY_MIME);
-                if (mime != null && mime.startsWith("audio/")) {
-                    audioTrack = i;
-                    format = f;
-                    break;
-                }
-            }
-            if (audioTrack < 0 || format == null) {
-                return -1;
-            }
-            extractor.selectTrack(audioTrack);
-            String mime = format.getString(MediaFormat.KEY_MIME);
-            decoder = MediaCodec.createDecoderByType(mime);
-            decoder.configure(format, null, null, 0);
-            decoder.start();
-
-            if (mc.xStartRecord(outputOggPath, VOICE_SAMPLE_RATE) == 0) {
-                return -1;
-            }
-            encoderStarted = true;
-
-            int srcSampleRate = format.containsKey(MediaFormat.KEY_SAMPLE_RATE) ? format.getInteger(MediaFormat.KEY_SAMPLE_RATE) : VOICE_SAMPLE_RATE;
-            int srcChannels = format.containsKey(MediaFormat.KEY_CHANNEL_COUNT) ? format.getInteger(MediaFormat.KEY_CHANNEL_COUNT) : 1;
-
-            ByteBuffer opusFrameBuf = ByteBuffer.allocateDirect(PCM_FRAME_BYTES);
-            MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
-            boolean sawInputEos = false;
-            boolean sawOutputEos = false;
-            long totalPcmSamplesOut = 0L;
-
-            while (!sawOutputEos) {
-                if (!sawInputEos) {
-                    int inIdx = decoder.dequeueInputBuffer(10_000L);
-                    if (inIdx >= 0) {
-                        ByteBuffer inBuf = decoder.getInputBuffer(inIdx);
-                        int sampleSize = extractor.readSampleData(inBuf, 0);
-                        if (sampleSize < 0) {
-                            decoder.queueInputBuffer(inIdx, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
-                            sawInputEos = true;
-                        } else {
-                            long pts = extractor.getSampleTime();
-                            decoder.queueInputBuffer(inIdx, 0, sampleSize, pts, 0);
-                            extractor.advance();
-                        }
-                    }
-                }
-
-                int outIdx = decoder.dequeueOutputBuffer(info, 10_000L);
-                if (outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                    MediaFormat outFmt = decoder.getOutputFormat();
-                    if (outFmt.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
-                        srcSampleRate = outFmt.getInteger(MediaFormat.KEY_SAMPLE_RATE);
-                    }
-                    if (outFmt.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
-                        srcChannels = outFmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
-                    }
-                } else if (outIdx >= 0) {
-                    ByteBuffer outBuf = decoder.getOutputBuffer(outIdx);
-                    if (outBuf != null && info.size > 0) {
-                        outBuf.position(info.offset);
-                        outBuf.limit(info.offset + info.size);
-                        short[] mono48 = decodeToMono48k(outBuf, info.size, srcSampleRate, Math.max(1, srcChannels));
-                        totalPcmSamplesOut += writePcmSamples(mc, opusFrameBuf, mono48);
-                    }
-                    decoder.releaseOutputBuffer(outIdx, false);
-                    if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
-                        sawOutputEos = true;
-                    }
-                }
-            }
-
-            if (opusFrameBuf.position() > 0) {
-                while (opusFrameBuf.hasRemaining()) {
-                    opusFrameBuf.put((byte) 0);
-                }
-                opusFrameBuf.flip();
-                mc.xWriteFrame(opusFrameBuf, PCM_FRAME_BYTES);
-            }
-
-            return Math.max(0.5, totalPcmSamplesOut / (double) VOICE_SAMPLE_RATE);
-        } catch (Exception e) {
-            FileLog.e(e);
-            return -1;
-        } finally {
-            if (encoderStarted) {
-                try {
-                    mc.xStopRecord();
-                } catch (Exception ignored) {}
-            }
-            if (decoder != null) {
-                try {
-                    decoder.stop();
-                } catch (Exception ignored) {}
-                try {
-                    decoder.release();
-                } catch (Exception ignored) {}
-            }
-            try {
-                extractor.release();
-            } catch (Exception ignored) {}
-        }
-    }
-
-    public static short[] decodeToMono48k(ByteBuffer buf, int byteCount, int srcRate, int channels) {
-        int frames = (byteCount / 2) / channels;
-        if (frames <= 0) {
-            return new short[0];
-        }
-        short[] mono = new short[frames];
-        buf.order(java.nio.ByteOrder.LITTLE_ENDIAN);
-        for (int i = 0; i < frames; i++) {
-            int sum = 0;
-            for (int c = 0; c < channels; c++) {
-                sum += buf.getShort();
-            }
-            mono[i] = (short) (sum / channels);
-        }
-        if (srcRate == VOICE_SAMPLE_RATE || srcRate <= 0) {
-            return mono;
-        }
-        int outLen = Math.max(1, (int) Math.round(frames * ((double) VOICE_SAMPLE_RATE / srcRate)));
-        short[] resampled = new short[outLen];
-        double ratio = (double) frames / outLen;
-        for (int i = 0; i < outLen; i++) {
-            double pos = i * ratio;
-            int idx0 = Math.min(frames - 1, (int) pos);
-            int idx1 = Math.min(frames - 1, idx0 + 1);
-            double frac = pos - idx0;
-            resampled[i] = (short) Math.round(mono[idx0] * (1.0 - frac) + mono[idx1] * frac);
-        }
-        return resampled;
-    }
-
-    private static int writePcmSamples(MediaController mc, ByteBuffer frameBuf, short[] samples) {
-        frameBuf.order(java.nio.ByteOrder.LITTLE_ENDIAN);
-        for (int i = 0; i < samples.length; i++) {
-            short s = samples[i];
-            frameBuf.put((byte) (s & 0xFF));
-            frameBuf.put((byte) ((s >> 8) & 0xFF));
-            if (frameBuf.position() == PCM_FRAME_BYTES) {
-                mc.xWriteFrame(frameBuf, PCM_FRAME_BYTES);
-                frameBuf.rewind();
-            }
-        }
-        return samples.length;
-    }
-
-    private static byte[] generateProceduralWaveform(int samplesCount, long seed) {
-        Random rnd = new Random(seed);
-        byte[] bars = new byte[samplesCount];
-        for (int i = 0; i < samplesCount; i++) {
-            bars[i] = (byte) (4 + rnd.nextInt(26));
-        }
-        int bitLen = samplesCount * 5;
-        byte[] packed = new byte[(bitLen + 7) / 8];
-        for (int i = 0; i < samplesCount; i++) {
-            int val = bars[i] & 0x1F;
-            int bitPos = i * 5;
-            int byteIdx = bitPos / 8;
-            int bitOffset = bitPos % 8;
-            packed[byteIdx] |= (byte) ((val << bitOffset) & 0xFF);
-            if (bitOffset > 3 && byteIdx + 1 < packed.length) {
-                packed[byteIdx + 1] |= (byte) ((val >> (8 - bitOffset)) & 0xFF);
-            }
-        }
-        return packed;
     }
 
     private static ArrayList<MediaController.PhotoEntry> collectSelectedVideos(ChatAttachAlertPhotoLayout photoLayout) {
@@ -913,15 +616,6 @@ public class XMediaTransformer {
                 BulletinFactory.of(fragment).createErrorBulletin(LocaleController.getString(msgRes)).show();
             }
         });
-    }
-
-    private static long parseLongSafe(String s, long def) {
-        if (TextUtils.isEmpty(s)) return def;
-        try {
-            return Long.parseLong(s.trim());
-        } catch (Exception ignored) {
-            return def;
-        }
     }
 
     private static int parseIntSafe(String s, int def) {

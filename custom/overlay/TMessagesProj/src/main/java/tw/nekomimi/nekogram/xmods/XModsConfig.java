@@ -72,9 +72,10 @@ public class XModsConfig {
     public static final XConfigItem userInfoSaverEnabled = add("xmodsUserInfoSaverEnabled", configTypeBool, true);
 
     public static final XConfigItem mediaTransformerEnabled = add("xmodsMediaTransformerEnabled", configTypeBool, true);
-    public static final XConfigItem mtVoiceWaveformEnabled = add("xmodsMTVoiceWaveformEnabled", configTypeBool, false);
-    public static final XConfigItem mtCropH = add("xmodsMTCropH", configTypeFloat, 50f);
-    public static final XConfigItem mtCropV = add("xmodsMTCropV", configTypeFloat, 50f);
+    public static final XConfigItem mtRoundSize = add("xmodsMTRoundSize", configTypeInt, 2);
+    public static final XConfigItem mtVoiceBitrate = add("xmodsMTVoiceBitrateIndex", configTypeInt, 1);
+    public static final int[] ROUND_SIZES = {240, 384, 480, 640};
+    public static final int[] VOICE_BITRATES = {32, 64, 96, 128};
 
     public static final XConfigItem spyPrivateChats = add("xmodsSpyPrivateChats", configTypeBool, true);
     public static final XConfigItem spyBots = add("xmodsSpyBots", configTypeBool, true);
@@ -155,16 +156,14 @@ public class XModsConfig {
         return Math.max(1, Math.min(3600, val));
     }
 
-    public static float getCropH() {
+    public static int getRoundSize() {
         ensureLoaded();
-        float v = mtCropH.Float();
-        return Math.max(0f, Math.min(100f, v));
+        return ROUND_SIZES[Math.max(0, Math.min(ROUND_SIZES.length - 1, mtRoundSize.Int()))];
     }
 
-    public static float getCropV() {
+    public static int getVoiceBitrate() {
         ensureLoaded();
-        float v = mtCropV.Float();
-        return Math.max(0f, Math.min(100f, v));
+        return VOICE_BITRATES[Math.max(0, Math.min(VOICE_BITRATES.length - 1, mtVoiceBitrate.Int()))] * 1000;
     }
 
 }

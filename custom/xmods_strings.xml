@@ -76,18 +76,13 @@
     <string name="XModsUserInfoCleared">Cleared saved user info</string>
 
     <string name="xmodsMediaTransformerEnabled">Enable Media Transformer</string>
-    <string name="xmodsMediaTransformerEnabledDesc">Hold Send on videos/audio to send as round video notes, voice notes, or self-destructing</string>
+    <string name="xmodsMediaTransformerEnabledDesc">Hold Send on videos or audio to edit and send them as video notes or voice messages</string>
     <string name="XModsMediaTransformerSettings">Media Transformer Settings</string>
-    <string name="XModsMTRoundCrop">Round Video Framing</string>
     <string name="XModsMTVoiceSection">Voice Conversion</string>
-    <string name="xmodsMTVoiceWaveformEnabled">Procedural Waveform Fallback</string>
-    <string name="xmodsMTCropH">Horizontal Crop Offset (%)</string>
-    <string name="xmodsMTCropV">Vertical Crop Offset (%)</string>
     <string name="XModsMTSendAsRound">Send as round video</string>
     <string name="XModsMTSendAsRoundBurn">Send as self-destructing round</string>
     <string name="XModsMTSendAsVoice">Send as voice message</string>
     <string name="XModsMTSendAsVoiceBurn">Send as self-destructing voice</string>
-    <string name="XModsMTPreparingRound">Preparing round video...</string>
     <string name="XModsMTSplittingRound">Splitting video into %d round note(s)...</string>
     <string name="XModsMTCreatingVoice">Converting audio to voice message...</string>
     <string name="XModsMTDownloadingVoice">Downloading and converting audio...</string>
@@ -170,4 +165,11 @@
     <string name="XModsSpyNoAccountData">No saved Spy Mode account data found.</string>
     <string name="XModsSpyAccountLine">ID: %1$d • Total: %2$d\nRead: %3$d • Deleted msgs: %4$d • Edits: %5$d • Deleted dialogs: %6$d</string>
     <string name="XModsSpySharedLastSeenNote">Last seen (shared across accounts): %d</string>
+    <string name="XModsMTRoundSection">Video Notes</string>
+    <string name="XModsMTRoundSize">Video note resolution</string>
+    <string name="XModsMTVoiceBitrate">Voice bitrate</string>
+    <string name="XModsMTRotate">Rotate</string>
+    <string name="XModsMTFlip">Flip</string>
+    <string name="XModsMTMute">Mute</string>
+    <string name="XModsMTOnce">View once</string>
 </resources>

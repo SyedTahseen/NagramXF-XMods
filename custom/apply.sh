@@ -746,7 +746,18 @@ patch_file(
             "    private native void stopRecord();\n"
             "    public int xStartRecord(String path, int sampleRate) { return startRecord(path, sampleRate); }\n"
             "    public int xWriteFrame(ByteBuffer frame, int len) { return writeFrame(frame, len); }\n"
-            "    public void xStopRecord() { stopRecord(); }",
+            "    public void xStopRecord() { stopRecord(); }\n"
+            "    private native void xSetRecordBitrate(int value);\n"
+            "    public void xEncodeOnRecordQueue(int bitrate, Runnable task) {\n"
+            "        recordQueue.postRunnable(() -> {\n"
+            "            xSetRecordBitrate(bitrate);\n"
+            "            try {\n"
+            "                task.run();\n"
+            "            } finally {\n"
+            "                xSetRecordBitrate(30 * 1024);\n"
+            "            }\n"
+            "        });\n"
+            "    }",
         ),
     ],
 )
@@ -818,30 +829,6 @@ patch_file(
             "            );\n"
             "            options.setupSelectors();\n"
             "            messageSendPreview.setItemOptions(options);",
-        ),
-    ],
-)
-
-patch_file(
-    "TMessagesProj/src/main/java/org/telegram/messenger/SendMessagesHelper.java",
-    [
-        (
-            "import XMediaTransformer",
-            "once",
-            "import tw.nekomimi.nekogram.NekoConfig;",
-            "import tw.nekomimi.nekogram.NekoConfig;\nimport tw.nekomimi.nekogram.xmods.XMediaTransformer;",
-        ),
-        (
-            "hook sendMessage(SendMessageParams)",
-            "once",
-            "        sendMessageParams = PluginsController.getInstance().executeSendMessageHook(currentAccount, sendMessageParams);\n"
-            "        if (sendMessageParams == null) {\n"
-            "            return;\n"
-            "        }",
-            "        sendMessageParams = PluginsController.getInstance().executeSendMessageHook(currentAccount, sendMessageParams);\n"
-            "        if (sendMessageParams == null || XMediaTransformer.onSendMessage(currentAccount, sendMessageParams)) {\n"
-            "            return;\n"
-            "        }",
         ),
     ],
 )
@@ -1362,6 +1349,162 @@ patch_file(
             "before, newOffsetId, errored);\n",
             "before, newOffsetId, errored, xOpts);\n",
         ),
+    ],
+)
+
+patch_file(
+    "TMessagesProj/src/main/java/org/telegram/messenger/VideoEditedInfo.java",
+    [
+        ('video note mask flag', "once",
+         r"""    public boolean roundVideo;
+""",
+         r"""    public boolean roundVideo;
+    public boolean xRoundMask;
+"""),
+        ('persist mask flag', "once",
+         r"""            filters = Utilities.bytesToHex(serializedData.toByteArray());
+""",
+         r"""            if (xRoundMask) {
+                serializedData.writeInt32(0x584D534B);
+            }
+            filters = Utilities.bytesToHex(serializedData.toByteArray());
+"""),
+        ('no source autoplay while the mask is applied', "once",
+         r"""    public boolean canAutoPlaySourceVideo() {
+        return roundVideo;
+""",
+         r"""    public boolean canAutoPlaySourceVideo() {
+        return roundVideo && !xRoundMask;
+"""),
+        ('restore mask flag', "once",
+         r"""                        serializedData.cleanup();
+""",
+         r"""                        if (serializedData.remaining() >= 4 && serializedData.readInt32(false) == 0x584D534B) {
+                            xRoundMask = true;
+                        }
+                        serializedData.cleanup();
+"""),
+    ],
+)
+
+patch_file(
+    "TMessagesProj/src/main/java/org/telegram/messenger/video/MediaCodecVideoConvertor.java",
+    [
+        ('mask param field', "once",
+         r"""        boolean isRound;
+""",
+         r"""        boolean isRound;
+        boolean xRoundMask;
+"""),
+        ('mask param copy', "once",
+         r"""            params.isRound = info.roundVideo;
+""",
+         r"""            params.isRound = info.roundVideo;
+            params.xRoundMask = info.xRoundMask;
+"""),
+    ],
+)
+
+patch_file(
+    "TMessagesProj/src/main/java/org/telegram/messenger/video/OutputSurface.java",
+    [
+        ('mask field', "once",
+         r"""    private TextureRenderer mTextureRender;
+""",
+         r"""    private TextureRenderer mTextureRender;
+    private org.telegram.utils.recorder.round.XRoundMask xRoundMask;
+"""),
+        ('create mask', "once",
+         r"""        mTextureRender.surfaceCreated();
+""",
+         r"""        mTextureRender.surfaceCreated();
+        if (params.xRoundMask) {
+            xRoundMask = new org.telegram.utils.recorder.round.XRoundMask(w);
+        }
+"""),
+        ('draw mask', "once",
+         r"""        mTextureRender.drawFrame(mSurfaceTexture, time);
+""",
+         r"""        mTextureRender.drawFrame(mSurfaceTexture, time);
+        if (xRoundMask != null) {
+            xRoundMask.draw(time);
+        }
+"""),
+        ('release mask', "once",
+         r"""        if (mTextureRender != null) {
+            mTextureRender.release();
+""",
+         r"""        if (xRoundMask != null) {
+            xRoundMask.release();
+            xRoundMask = null;
+        }
+        if (mTextureRender != null) {
+            mTextureRender.release();
+"""),
+    ],
+)
+
+patch_file(
+    "TMessagesProj/src/main/java/org/telegram/utils/recorder/round/RoundVideoOverlayRenderer.java",
+    [
+        ('2D input switch', "once",
+         r"""    private static final int LOGO_FRAME_COUNT = 27;
+""",
+         r"""    private static final int LOGO_FRAME_COUNT = 27;
+    static final ThreadLocal<Boolean> X_SAMPLER_2D = new ThreadLocal<>();
+    private final boolean xSampler2d = Boolean.TRUE.equals(X_SAMPLER_2D.get());
+"""),
+        ('2D shaders', "once",
+         r"""    private static int createShader(int type, @NonNull String source) {
+""",
+         r"""    private static int createShader(int type, @NonNull String source) {
+        if (Boolean.TRUE.equals(X_SAMPLER_2D.get())) {
+            source = source.replace("#extension GL_OES_EGL_image_external : require\n", "")
+                    .replace("samplerExternalOES", "sampler2D");
+        }
+"""),
+        ('bind 2D input', "once",
+         r"""    private static void bindExternalTexture(int unit, int texture) {
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + unit);
+        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, texture);
+""",
+         r"""    private void bindExternalTexture(int unit, int texture) {
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + unit);
+        GLES20.glBindTexture(xSampler2d ? GLES20.GL_TEXTURE_2D : GLES11Ext.GL_TEXTURE_EXTERNAL_OES, texture);
+"""),
+    ],
+)
+
+patch_file(
+    "TMessagesProj/jni/audio.c",
+    [
+        ('mutable opus bitrate', "once",
+         r"""
+const opus_int32 bitrate = 30 * 1024;
+""",
+         r"""
+opus_int32 bitrate = 30 * 1024;
+"""),
+        ('opus bitrate setter', "once",
+         r"""JNIEXPORT jint Java_org_telegram_messenger_MediaController_isOpusFile(""",
+         r"""JNIEXPORT void Java_org_telegram_messenger_MediaController_xSetRecordBitrate(JNIEnv *env, jobject obj, jint value) {
+    bitrate = value;
+}
+
+JNIEXPORT jint Java_org_telegram_messenger_MediaController_isOpusFile("""),
+    ],
+)
+
+patch_file(
+    "TMessagesProj/src/main/java/org/telegram/messenger/SendMessagesHelper.java",
+    [
+        ('cropped thumbnail for edited video notes', "all",
+         r"""                    if (videoEditedInfo != null && videoEditedInfo.notReadyYet) {
+                        thumb = videoEditedInfo.thumb;
+""",
+         r"""                    if (videoEditedInfo != null && (videoEditedInfo.notReadyYet || videoEditedInfo.xRoundMask)) {
+                        thumb = videoEditedInfo.thumb;
+"""),
     ],
 )
 
