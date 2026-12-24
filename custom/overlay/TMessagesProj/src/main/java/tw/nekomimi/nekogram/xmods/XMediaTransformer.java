@@ -53,7 +53,8 @@ public class XMediaTransformer {
 
     public static final long ROUND_CHUNK_MS = 59950L;
     public static final int SELF_DESTRUCT_TTL = Integer.MAX_VALUE;
-    private static final long ROUND_MAX_BYTES = 8 * 1024 * 1024;
+    private static final long ROUND_MAX_BYTES = 16 * 1024 * 1024;
+    private static final int ROUND_TARGET_BITRATE = 4_000_000;
     private static final long CHUNK_STAGGER_MS = 700L;
 
     private static final int MENU_ROUND = 19910;
@@ -497,7 +498,8 @@ public class XMediaTransformer {
                 info.resultHeight = size;
                 info.framerate = 30;
                 float scale = size / 480f;
-                long bitrate = (long) (SharedSettings.roundVideoVideoBitrate.get() * scale * scale);
+                long bitrate = Math.max((long) (SharedSettings.roundVideoVideoBitrate.get() * scale * scale),
+                        (long) ROUND_TARGET_BITRATE * size * size / (640 * 640));
                 long cap = ROUND_MAX_BYTES * 8000L / Math.max(1000L, length) - 64_000L;
                 info.bitrate = info.originalBitrate = (int) Math.max(200_000L, Math.min(bitrate, cap));
                 info.estimatedSize = Math.max(1L, (info.bitrate + 64_000L) / 8 * length / 1000);

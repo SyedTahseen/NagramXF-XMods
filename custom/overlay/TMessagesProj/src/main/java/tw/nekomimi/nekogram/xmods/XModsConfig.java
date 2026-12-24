@@ -72,8 +72,8 @@ public class XModsConfig {
     public static final XConfigItem userInfoSaverEnabled = add("xmodsUserInfoSaverEnabled", configTypeBool, true);
 
     public static final XConfigItem mediaTransformerEnabled = add("xmodsMediaTransformerEnabled", configTypeBool, true);
-    public static final XConfigItem mtRoundSize = add("xmodsMTRoundSize", configTypeInt, 2);
-    public static final XConfigItem mtVoiceBitrate = add("xmodsMTVoiceBitrateIndex", configTypeInt, 1);
+    public static final XConfigItem mtRoundSize = add("xmodsMTRoundSize", configTypeInt, 3);
+    public static final XConfigItem mtVoiceBitrate = add("xmodsMTVoiceBitrateIndex", configTypeInt, 3);
     public static final int[] ROUND_SIZES = {240, 384, 480, 640};
     public static final int[] VOICE_BITRATES = {32, 64, 96, 128};
 
