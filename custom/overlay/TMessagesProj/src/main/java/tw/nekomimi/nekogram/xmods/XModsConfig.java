@@ -100,6 +100,8 @@ public class XModsConfig {
     public static final XConfigItem transcribeAssemblyKey = add("xmodsTranscribeAssemblyKey", configTypeString, "");
     public static final XConfigItem transcribeGeminiKey = add("xmodsTranscribeGeminiKey", configTypeString, "");
 
+    public static final XConfigItem displayScale = add("xmodsDisplayScale", configTypeInt, 100);
+
     static {
         load();
     }

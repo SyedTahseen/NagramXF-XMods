@@ -1437,5 +1437,35 @@ patch_file(
     ],
 )
 
+patch_file(
+    "TMessagesProj/src/main/java/org/telegram/messenger/AndroidUtilities.java",
+    [
+        (
+            'import XDisplayScale',
+            "once",
+            'import tw.nekomimi.nekogram.NekoConfig;',
+            'import tw.nekomimi.nekogram.NekoConfig;\nimport tw.nekomimi.nekogram.xmods.XDisplayScale;',
+        ),
+        (
+            'display size: apply scaled density',
+            "once",
+            '            float oldDensity = density;\n            density = context',
+            '            float oldDensity = density;\n            XDisplayScale.apply(context);\n            density = context',
+        ),
+        (
+            'display size: screen width',
+            "once",
+            'int newSize = (int) Math.ceil(configuration.screenWidthDp * density);',
+            'int newSize = (int) Math.ceil(XDisplayScale.toPx(configuration, configuration.screenWidthDp, density));',
+        ),
+        (
+            'display size: screen height',
+            "once",
+            'int newSize = (int) Math.ceil(configuration.screenHeightDp * density);',
+            'int newSize = (int) Math.ceil(XDisplayScale.toPx(configuration, configuration.screenHeightDp, density));',
+        ),
+    ],
+)
+
 print("[xmods] All X-Mods source patches applied cleanly.")
 PYEOF

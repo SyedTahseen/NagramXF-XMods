@@ -14,3 +14,4 @@ Native patch overlay for **Keeperorowner/NagramXF** integrating **X-Mods** direc
 10. **Spy Mode Controls** — Fully synced with AyuMoments Spy Settings: master toggles (Last Seen, Read Receipts, Deleted Messages, Edit History), per-chat-type filters (Private, Bots, Groups, Channels), and category-wise clearing across all Spy/AyuMoments tables (preserving Regex filters).
 11. **Deleted Dialogs** — Shows a clear "Deleted chat" label instead of the last message preview, hides deleted chats in the forward picker, and warns before forwarding to a deleted chat.
 12. **Transcription** — Voice and round video transcription with your own API key (Mistral, Deepgram, AssemblyAI, Gemini), backup service, speaker labels, re-transcribe and clear from the message menu.
+13. **Display Size** — Scale the whole app from 70% to 130%.

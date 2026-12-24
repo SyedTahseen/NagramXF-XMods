@@ -187,4 +187,6 @@
     <string name="XModsTrTimeout">Transcription timed out</string>
     <string name="XModsTrClear">Clear transcription</string>
     <string name="XModsTrWorking">Transcribing...</string>
+    <string name="XModsDisplaySize">Display size</string>
+    <string name="XModsDisplaySizeRestart">Restart the app now to apply the new size?</string>
 </resources>
