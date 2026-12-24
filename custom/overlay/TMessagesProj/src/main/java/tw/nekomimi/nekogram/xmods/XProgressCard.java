@@ -23,54 +23,35 @@ import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
 
-/** Small floating card with a spinner and progress bar while a note is prepared and uploaded. Drag to move. */
+/** Small floating card for slow preparation only. Once the message is in the chat, its bubble shows the progress. */
 final class XProgressCard implements NotificationCenter.NotificationCenterDelegate {
 
+    private static final long SHOW_DELAY_MS = 700L;
     private static final long TIMEOUT_MS = 10 * 60 * 1000L;
 
     private final int account;
-    private int remaining;
     private String source;
-    private final HashSet<String> uploads = new HashSet<>();
-    private final HashSet<Integer> messageIds = new HashSet<>();
-    private final HashMap<String, Float> progress = new HashMap<>();
     private View card;
-    private TextView label;
-    private ProgressBar bar;
     private boolean active = true;
+    private Runnable reveal;
     private final Runnable timeout = this::dismiss;
 
-    private static final int[] EVENTS = {
-            NotificationCenter.didReceiveNewMessages, NotificationCenter.fileUploadProgressChanged,
-            NotificationCenter.fileUploaded, NotificationCenter.fileUploadFailed, NotificationCenter.filePreparingFailed,
-            NotificationCenter.messagesDeleted, NotificationCenter.messageSendError
-    };
-
-    private XProgressCard(int account, int count) {
+    private XProgressCard(int account) {
         this.account = account;
-        this.remaining = count;
     }
 
-    static XProgressCard show(BaseFragment fragment, int account, int title, int count) {
-        XProgressCard result = new XProgressCard(account, count);
-        NotificationCenter center = NotificationCenter.getInstance(account);
-        for (int event : EVENTS) {
-            center.addObserver(result, event);
-        }
+    static XProgressCard show(BaseFragment fragment, int account, int title) {
+        XProgressCard result = new XProgressCard(account);
+        NotificationCenter.getInstance(account).addObserver(result, NotificationCenter.didReceiveNewMessages);
+        result.reveal = () -> result.attach(fragment, title);
+        AndroidUtilities.runOnUIThread(result.reveal, SHOW_DELAY_MS);
         AndroidUtilities.runOnUIThread(result.timeout, TIMEOUT_MS);
-        result.attach(fragment, title);
         return result;
     }
 
     void watchSource(String path) {
         source = path;
-    }
-
-    void watchUpload(String path) {
-        uploads.add(path);
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -95,7 +76,7 @@ final class XProgressCard implements NotificationCenter.NotificationCenterDelega
         ProgressBar spinner = new ProgressBar(activity, null, android.R.attr.progressBarStyleSmall);
         spinner.setIndeterminateTintList(ColorStateList.valueOf(accent));
         header.addView(spinner, new LinearLayout.LayoutParams(dp(18), dp(18)));
-        label = new TextView(activity);
+        TextView label = new TextView(activity);
         label.setTextSize(13);
         label.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
         label.setTypeface(AndroidUtilities.bold());
@@ -104,15 +85,6 @@ final class XProgressCard implements NotificationCenter.NotificationCenterDelega
         textParams.leftMargin = dp(10);
         header.addView(label, textParams);
         box.addView(header);
-
-        bar = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
-        bar.setMax(100);
-        bar.setIndeterminate(true);
-        bar.setProgressTintList(ColorStateList.valueOf(accent));
-        bar.setIndeterminateTintList(ColorStateList.valueOf(accent));
-        LinearLayout.LayoutParams barParams = new LinearLayout.LayoutParams(dp(210), dp(4));
-        barParams.topMargin = dp(10);
-        box.addView(bar, barParams);
 
         final float[] touch = new float[4];
         box.setOnTouchListener((v, event) -> {
@@ -139,74 +111,22 @@ final class XProgressCard implements NotificationCenter.NotificationCenterDelega
     @Override
     @SuppressWarnings("unchecked")
     public void didReceivedNotification(int id, int accountNumber, Object... args) {
-        if (!active || accountNumber != account) return;
-        if (id == NotificationCenter.didReceiveNewMessages) {
-            // Learn the converted file of each note, which is what gets uploaded
-            for (MessageObject message : (ArrayList<MessageObject>) args[1]) {
-                String file = message.messageOwner.attachPath;
-                if (!message.isOut() || file == null) continue;
-                if (source != null && message.videoEditedInfo != null && source.equals(message.videoEditedInfo.originalPath)) {
-                    uploads.add(file);
-                }
-                if (uploads.contains(file)) {
-                    messageIds.add(message.getId());
-                }
-            }
-        } else if (id == NotificationCenter.messagesDeleted) {
-            // The person cancelled the send
-            for (Object messageId : (ArrayList<?>) args[0]) {
-                if (messageIds.contains(messageId)) {
-                    dismiss();
-                    break;
-                }
-            }
-        } else if (id == NotificationCenter.messageSendError) {
-            if (messageIds.contains(args[0])) {
+        if (!active || accountNumber != account || id != NotificationCenter.didReceiveNewMessages) return;
+        for (MessageObject message : (ArrayList<MessageObject>) args[1]) {
+            if (message.isOut() && source != null && message.videoEditedInfo != null
+                    && source.equals(message.videoEditedInfo.originalPath)) {
                 dismiss();
-            }
-        } else if (id == NotificationCenter.filePreparingFailed) {
-            if (args[0] instanceof MessageObject message && message.messageOwner != null
-                    && uploads.contains(message.messageOwner.attachPath)) {
-                dismiss();
-            }
-        } else if (args[0] instanceof String path && uploads.contains(path)) {
-            if (id == NotificationCenter.fileUploadProgressChanged) {
-                long loaded = (Long) args[1];
-                long total = (Long) args[2];
-                if (total > 0) {
-                    progress.put(path, Math.min(1f, loaded / (float) total));
-                    update();
-                }
-            } else if (id == NotificationCenter.fileUploaded) {
-                uploads.remove(path);
-                progress.remove(path);
-                if (--remaining <= 0) dismiss();
-            } else if (id == NotificationCenter.fileUploadFailed) {
-                dismiss();
+                return;
             }
         }
-    }
-
-    private void update() {
-        if (bar == null) return;
-        float sum = 0;
-        for (float value : progress.values()) {
-            sum += value;
-        }
-        int percent = Math.round(100 * sum / Math.max(1, progress.size()));
-        bar.setIndeterminate(false);
-        bar.setProgress(percent);
-        label.setText(getString(org.telegram.messenger.R.string.XModsMTUploading) + " " + percent + "%");
     }
 
     void dismiss() {
         if (!active) return;
         active = false;
         AndroidUtilities.cancelRunOnUIThread(timeout);
-        NotificationCenter center = NotificationCenter.getInstance(account);
-        for (int event : EVENTS) {
-            center.removeObserver(this, event);
-        }
+        AndroidUtilities.cancelRunOnUIThread(reveal);
+        NotificationCenter.getInstance(account).removeObserver(this, NotificationCenter.didReceiveNewMessages);
         View view = card;
         card = null;
         if (view != null) {

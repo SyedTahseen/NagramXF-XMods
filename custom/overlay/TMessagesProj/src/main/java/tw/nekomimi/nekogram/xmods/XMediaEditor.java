@@ -3,6 +3,9 @@ package tw.nekomimi.nekogram.xmods;
 import android.graphics.Bitmap;
 import android.graphics.RectF;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
+import android.widget.ImageView;
+import org.telegram.ui.Stories.recorder.CaptionContainerView;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
@@ -76,6 +79,8 @@ final class XMediaEditor {
         long endMs = -1;
         boolean muted;
         boolean once;
+        /** Telegram allows view once only in private chats with people. */
+        boolean allowOnce;
         /** First frame, shown until the player draws. */
         Bitmap frame;
         MediaController.CropState crop;
@@ -167,7 +172,7 @@ final class XMediaEditor {
 
         LinearLayout root = new LinearLayout(activity);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(0xf2000000);
+        root.setBackgroundColor(0xff000000);
         root.setClickable(true);
 
         LinearLayout column = new LinearLayout(activity);
@@ -180,7 +185,7 @@ final class XMediaEditor {
         if (source.video) {
             int width = Math.max(dp(64), AndroidUtilities.displaySize.x - dp(16));
             int height = Math.max(dp(64), AndroidUtilities.displaySize.y - AndroidUtilities.statusBarHeight
-                    - AndroidUtilities.navigationBarHeight - dp(330));
+                    - AndroidUtilities.navigationBarHeight - dp(354));
             column.addView(videoStage(width, height), row(width, height, 0, 0));
             TextView hint = label(getString(R.string.XModsMTDragHint), 13);
             hint.setTextColor(0xa0ffffff);
@@ -210,7 +215,7 @@ final class XMediaEditor {
             });
             column.addView(range, row(-1, 60, 0, 8));
             play = button(getString(R.string.XModsMTPlayPart), v -> togglePlay());
-            play.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(20), 0x46ffffff, 0x60ffffff));
+            play.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(20), 0xff2c2c2e, 0xff48484a));
             playing = false;
             column.addView(play, row(-2, 36, 6, 8));
         }
@@ -221,20 +226,36 @@ final class XMediaEditor {
         scroll.addView(column, new FrameLayout.LayoutParams(-1, -2));
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
 
-        View divider = new View(activity);
-        divider.setBackgroundColor(0x24ffffff);
-        root.addView(divider, new LinearLayout.LayoutParams(-1, Math.max(1, dp(1))));
+        // Same arrangement as Telegram's recorder: cancel on the left, view once next to the round send button
+        TextView onceHint = label("", 13);
+        onceHint.setPadding(dp(14), dp(6), dp(14), dp(6));
+        onceHint.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(10), 0xff1c1c1e, 0xff1c1c1e));
+        onceHint.setVisibility(View.INVISIBLE);
+        LinearLayout.LayoutParams hintParams = row(-2, -2, 0, 0);
+        hintParams.leftMargin = hintParams.rightMargin = dp(12);
+        root.addView(onceHint, hintParams);
 
         LinearLayout buttons = new LinearLayout(activity);
+        buttons.setGravity(Gravity.CENTER_VERTICAL);
         buttons.setPadding(dp(12), dp(8), dp(12), Math.max(dp(12), AndroidUtilities.navigationBarHeight + dp(8)));
-        TextView cancel = actionButton(getString(R.string.Cancel), 0xebffffff, 0x18ffffff, v -> dialog.dismiss());
-        TextView send = actionButton(getString(R.string.Send), accent(), (accent() & 0x00ffffff) | 0x2a000000, v -> confirm());
-        LinearLayout.LayoutParams left = new LinearLayout.LayoutParams(0, dp(46), 1f);
-        left.rightMargin = dp(6);
-        LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(0, dp(46), 1f);
-        right.leftMargin = dp(6);
-        buttons.addView(cancel, left);
-        buttons.addView(send, right);
+        TextView cancel = button(getString(R.string.Cancel), v -> dialog.dismiss());
+        cancel.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(22), 0xff2c2c2e, 0xff48484a));
+        cancel.setPadding(dp(20), 0, dp(20), 0);
+        buttons.addView(cancel, new LinearLayout.LayoutParams(-2, dp(44)));
+        buttons.addView(new View(activity), new LinearLayout.LayoutParams(0, 1, 1f));
+        if (source.allowOnce) {
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(44), dp(44));
+            params.rightMargin = dp(10);
+            buttons.addView(onceButton(onceHint), params);
+        }
+        ImageView send = new ImageView(activity);
+        send.setScaleType(ImageView.ScaleType.CENTER);
+        send.setImageResource(R.drawable.attach_send);
+        int blue = Theme.getColor(Theme.key_featuredStickers_addButton) | 0xff000000;
+        send.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(26), blue, ColorUtils.blendARGB(blue, 0xff000000, 0.15f)));
+        send.setContentDescription(getString(R.string.Send));
+        send.setOnClickListener(v -> confirm());
+        buttons.addView(send, new LinearLayout.LayoutParams(dp(52), dp(52)));
         root.addView(buttons, new LinearLayout.LayoutParams(-1, -2));
 
         dialog.setContentView(root);
@@ -285,10 +306,44 @@ final class XMediaEditor {
         return params;
     }
 
-    private TextView actionButton(String text, int color, int background, View.OnClickListener listener) {
-        TextView view = button(text, listener);
-        view.setTextColor(color);
-        view.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(12), background, background));
+    /** Telegram's own animated "1" toggle from the voice recorder. */
+    private View onceButton(TextView hint) {
+        final CaptionContainerView.PeriodDrawable icon = new CaptionContainerView.PeriodDrawable();
+        icon.onceMorph = true;
+        icon.updateColors(0xffffffff, Theme.getColor(Theme.key_featuredStickers_addButton) | 0xff000000, 0xffffffff);
+        icon.setValue(1, result.once, false);
+        View view = new View(activity) {
+            @Override
+            protected void onDraw(@NonNull Canvas canvas) {
+                icon.setBounds(0, 0, getWidth(), getHeight());
+                icon.draw(canvas);
+            }
+
+            @Override
+            protected boolean verifyDrawable(@NonNull Drawable who) {
+                return who == icon || super.verifyDrawable(who);
+            }
+        };
+        icon.setCallback(view);
+        view.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(22), 0xff2c2c2e, 0xff48484a));
+        view.setContentDescription(getString(R.string.XModsMTOnce));
+        view.setSelected(result.once);
+        final Runnable hide = () -> hint.setVisibility(View.INVISIBLE);
+        view.setOnClickListener(v -> {
+            result.once = !result.once;
+            v.setSelected(result.once);
+            icon.setValue(1, result.once, true);
+            v.invalidate();
+            AndroidUtilities.cancelRunOnUIThread(hide);
+            if (result.once) {
+                hint.setText(AndroidUtilities.replaceTags(getString(source.video
+                        ? R.string.VideoSetOnceHintEnabled : R.string.VoiceSetOnceHintEnabled)));
+                hint.setVisibility(View.VISIBLE);
+                AndroidUtilities.runOnUIThread(hide, 3000);
+            } else {
+                hide.run();
+            }
+        });
         return view;
     }
 
@@ -724,7 +779,7 @@ final class XMediaEditor {
     }
 
     private static void mark(TextView view, boolean selected) {
-        int background = selected ? accent() : 0x2effffff;
+        int background = selected ? accent() : 0xff2c2c2e;
         view.setTextColor(selected && AndroidUtilities.computePerceivedBrightness(accent()) >= 0.72f ? 0xff141418 : 0xffffffff);
         view.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(17), background, background));
     }

@@ -322,14 +322,22 @@ public class XMediaTransformer {
         }
     }
 
-    /** Closes the viewer and the gallery sheet once something is really being sent. */
+    /** Closes the gallery sheet and the viewer once something is really being sent, in the same order as stock. */
     private static void closeHosts(Target target) {
-        if (PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible()) {
-            PhotoViewer.getInstance().closePhoto(false, false);
-        }
         ChatAttachAlert alert = target.chat.chatAttachAlert;
         if (alert != null && alert.isShowing()) {
+            alert.sent = true;
+            ChatAttachAlertPhotoLayout photos = alert.getPhotoLayout();
+            if (photos != null) {
+                // An open camera would swallow the dismiss call and leave the sheet on screen
+                photos.closeCamera(false);
+                photos.getSelectedPhotos().clear();
+                photos.getSelectedPhotosOrder().clear();
+            }
             alert.dismiss(true);
+        }
+        if (PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible()) {
+            PhotoViewer.getInstance().closePhoto(false, false);
         }
     }
 
@@ -385,6 +393,7 @@ public class XMediaTransformer {
                     source.muted = item.edits.muted || item.edits.volume <= 0f;
                 }
                 source.once = once;
+                source.allowOnce = canSelfDestruct(target.chat);
                 if (edit) {
                     source.frame = retriever.getFrameAtTime(Math.max(0, source.startMs) * 1000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
                 }
@@ -445,7 +454,7 @@ public class XMediaTransformer {
         result.crop.transformHeight = size;
         final int count = chunkCount(result.endMs - result.startMs);
         target.clearReplyPanel();
-        XProgressCard card = XProgressCard.show(target.chat, target.account, R.string.XModsMTPreparingRound, count);
+        XProgressCard card = XProgressCard.show(target.chat, target.account, R.string.XModsMTPreparingRound);
         card.watchSource(item.path);
         Utilities.globalQueue.postRunnable(() -> {
             for (int i = 0; i < count; i++) {
@@ -536,6 +545,7 @@ public class XMediaTransformer {
                 source.path = path;
                 source.durationMs = duration;
                 source.once = once;
+                source.allowOnce = canSelfDestruct(target.chat);
                 AndroidUtilities.runOnUIThread(() -> {
                     XMediaEditor.Callback send = result -> {
                         closeHosts(target);
@@ -565,7 +575,7 @@ public class XMediaTransformer {
             showError(target.chat, R.string.XModsMTVoiceError);
             return;
         }
-        XProgressCard card = XProgressCard.show(target.chat, target.account, R.string.XModsMTCreatingVoice, 1);
+        XProgressCard card = XProgressCard.show(target.chat, target.account, R.string.XModsMTCreatingVoice);
         final boolean once = result.once && canSelfDestruct(target.chat);
         target.clearReplyPanel();
 
@@ -609,8 +619,8 @@ public class XMediaTransformer {
                 params.sendMessageChatArguments = target.chatArgs;
                 params.monoForumPeer = target.monoForumPeer;
                 params.effect_id = target.effectId;
-                card.watchUpload(output.getAbsolutePath());
                 SendMessagesHelper.getInstance(target.account).sendMessage(params);
+                card.dismiss();
             });
         });
     }

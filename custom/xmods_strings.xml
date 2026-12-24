@@ -80,7 +80,7 @@
     <string name="XModsMediaTransformerSettings">Media Transformer Settings</string>
     <string name="XModsMTVoiceSection">Voice Conversion</string>
     <string name="XModsMTSendAsRound">Send as video message</string>
-    <string name="XModsMTSendAsRoundBurn">Send with one view</string>
+    <string name="XModsMTSendAsRoundBurn">Send as one-time video message</string>
     <string name="XModsMTSendAsVoice">Send as voice message</string>
     <string name="XModsMTSendAsVoiceBurn">Send as one-time voice</string>
     <string name="XModsMTSplittingRound">Splitting video into %d round note(s)...</string>
