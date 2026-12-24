@@ -455,6 +455,7 @@ final class XMediaEditor {
         float total = Math.max(1f, source.durationMs);
         timeline.setVideoPath(source.path, 0, startMs / total, endMs / total, 0);
         timeline.setMaxProgressDiff(Math.min(1f, XMediaTransformer.ROUND_CHUNK_MS / total));
+        timeline.setMinProgressDiff(Math.min(1f, 1000f / total));
         timeline.setDelegate(new VideoTimelinePlayView.VideoTimelineViewDelegate() {
             @Override
             public void onLeftProgressChanged(float progress) {
@@ -674,6 +675,13 @@ final class XMediaEditor {
                 return;
             }
             if (prepared) {
+                // Stop sound when the app goes to the background, resume on return
+                boolean focused = dialog.getWindow() != null && dialog.getWindow().getDecorView().hasWindowFocus();
+                if (!focused && player.isPlaying()) {
+                    player.pause();
+                } else if (focused && playing && !scrubbing && !player.isPlaying()) {
+                    player.start();
+                }
                 long position = player.getCurrentPosition();
                 if (playing && !scrubbing && position >= endMs) {
                     seek(startMs);

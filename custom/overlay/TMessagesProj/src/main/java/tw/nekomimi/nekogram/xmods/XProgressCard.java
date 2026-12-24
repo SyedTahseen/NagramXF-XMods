@@ -35,6 +35,7 @@ final class XProgressCard implements NotificationCenter.NotificationCenterDelega
     private int remaining;
     private String source;
     private final HashSet<String> uploads = new HashSet<>();
+    private final HashSet<Integer> messageIds = new HashSet<>();
     private final HashMap<String, Float> progress = new HashMap<>();
     private View card;
     private TextView label;
@@ -44,7 +45,8 @@ final class XProgressCard implements NotificationCenter.NotificationCenterDelega
 
     private static final int[] EVENTS = {
             NotificationCenter.didReceiveNewMessages, NotificationCenter.fileUploadProgressChanged,
-            NotificationCenter.fileUploaded, NotificationCenter.fileUploadFailed, NotificationCenter.filePreparingFailed
+            NotificationCenter.fileUploaded, NotificationCenter.fileUploadFailed, NotificationCenter.filePreparingFailed,
+            NotificationCenter.messagesDeleted, NotificationCenter.messageSendError
     };
 
     private XProgressCard(int account, int count) {
@@ -141,10 +143,26 @@ final class XProgressCard implements NotificationCenter.NotificationCenterDelega
         if (id == NotificationCenter.didReceiveNewMessages) {
             // Learn the converted file of each note, which is what gets uploaded
             for (MessageObject message : (ArrayList<MessageObject>) args[1]) {
-                if (source != null && message.isOut() && message.videoEditedInfo != null
-                        && source.equals(message.videoEditedInfo.originalPath) && message.messageOwner.attachPath != null) {
-                    uploads.add(message.messageOwner.attachPath);
+                String file = message.messageOwner.attachPath;
+                if (!message.isOut() || file == null) continue;
+                if (source != null && message.videoEditedInfo != null && source.equals(message.videoEditedInfo.originalPath)) {
+                    uploads.add(file);
                 }
+                if (uploads.contains(file)) {
+                    messageIds.add(message.getId());
+                }
+            }
+        } else if (id == NotificationCenter.messagesDeleted) {
+            // The person cancelled the send
+            for (Object messageId : (ArrayList<?>) args[0]) {
+                if (messageIds.contains(messageId)) {
+                    dismiss();
+                    break;
+                }
+            }
+        } else if (id == NotificationCenter.messageSendError) {
+            if (messageIds.contains(args[0])) {
+                dismiss();
             }
         } else if (id == NotificationCenter.filePreparingFailed) {
             if (args[0] instanceof MessageObject message && message.messageOwner != null

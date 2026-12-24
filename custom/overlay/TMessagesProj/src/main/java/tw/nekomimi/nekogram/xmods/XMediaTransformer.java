@@ -1,5 +1,8 @@
 package tw.nekomimi.nekogram.xmods;
 
+import android.widget.Toast;
+import org.telegram.messenger.ChatObject;
+import com.radolyn.ayugram.controllers.AyuGhostController;
 import android.app.Activity;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -98,6 +101,7 @@ public class XMediaTransformer {
             target.chatArgs = chat.getMessageChatSendParams();
             target.monoForumPeer = chat.getSendMonoForumPeerId();
             target.effectId = effectId;
+            target.notify = !AyuGhostController.getInstance(account).isSendWithoutSound();
             return target;
         }
 
@@ -209,6 +213,9 @@ public class XMediaTransformer {
         if (TextUtils.isEmpty(item.path)) {
             return false;
         }
+        if (!sendAllowed(parentChatActivity, true)) {
+            return true;
+        }
         item.edits = videoEditedInfo;
         item.crop = videoEditedInfo != null ? videoEditedInfo.cropState : null;
         Target target = Target.of(parentChatActivity, currentAccount, 0L);
@@ -294,6 +301,9 @@ public class XMediaTransformer {
             boolean once,
             long effectId
     ) {
+        if (!sendAllowed(chatActivity, video)) {
+            return;
+        }
         Target target = Target.of(chatActivity, currentAccount, effectId);
         boolean edit = items.size() == 1;
         if (!edit) {
@@ -321,6 +331,25 @@ public class XMediaTransformer {
         if (alert != null && alert.isShowing()) {
             alert.dismiss(true);
         }
+    }
+
+    /** Same limits as the chat's own record button: group rights and the recipient's privacy setting. */
+    private static boolean sendAllowed(ChatActivity chat, boolean video) {
+        TLRPC.Chat group = chat.getCurrentChat();
+        CharSequence error = null;
+        if (group != null && !(video ? ChatObject.canSendRoundVideo(group) : ChatObject.canSendVoice(group))) {
+            error = LocaleController.getString(video ? R.string.GlobalAttachRoundRestricted : R.string.GlobalAttachVoiceRestricted);
+        } else if (chat.getCurrentUserInfo() != null && chat.getCurrentUserInfo().voice_messages_forbidden && chat.getCurrentUser() != null) {
+            error = AndroidUtilities.replaceTags(LocaleController.formatString(R.string.VoiceMessagesRestrictedByPrivacy, chat.getCurrentUser().first_name));
+        }
+        if (error == null) {
+            return true;
+        }
+        // A toast stays visible above the viewer and the gallery sheet
+        if (chat.getParentActivity() != null) {
+            Toast.makeText(chat.getParentActivity(), error.toString(), Toast.LENGTH_LONG).show();
+        }
+        return false;
     }
 
     private static boolean canSelfDestruct(ChatActivity chatActivity) {

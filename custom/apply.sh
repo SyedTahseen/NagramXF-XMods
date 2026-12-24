@@ -1527,7 +1527,7 @@ patch_file(
             'header menu: show for videos',
             "once",
             '    public void onSelectedItemsCountChanged(int count) {\n',
-            '    public void onSelectedItemsCountChanged(int count) {\n        XMediaTransformer.updateHeaderItems(parentAlert.selectedMenuItem, selectedPhotos, parentAlert.getBaseFragment());\n',
+            '    public void onSelectedItemsCountChanged(int count) {\n        XMediaTransformer.updateHeaderItems(parentAlert.selectedMenuItem, parentAlert.editingMessageObject == null ? selectedPhotos : new HashMap<>(), parentAlert.getBaseFragment());\n',
         ),
         (
             'header menu: hide with layout',
