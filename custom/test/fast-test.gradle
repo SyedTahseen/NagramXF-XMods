@@ -1,0 +1,24 @@
+
+// ---- X-Mods fast test build: plugin + arm64 only, no R8 ----
+androidComponents {
+    beforeVariants(selector().all()) { v ->
+        if (!v.name.toLowerCase().contains('plugin')) v.enable = false
+    }
+}
+android {
+    splits {
+        abi {
+            enable true
+            reset()
+            include 'arm64-v8a'
+            universalApk false
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            shrinkResources false
+        }
+    }
+    lint { checkReleaseBuilds false }
+}

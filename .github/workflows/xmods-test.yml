@@ -1,0 +1,117 @@
+name: X-Mods Fast Test (arm64 plugin)
+
+on:
+  push:
+    branches: [test]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Upstream NagramXF tag (blank = latest)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: xmods-test
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    env:
+      CCACHE_COMPILERCHECK: "%compiler% -dumpmachine; %compiler% -dumpversion"
+      CCACHE_NOHASHDIR: "true"
+    steps:
+      - name: Resolve upstream tag
+        id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.release_tag }}
+        run: |
+          TAG="${INPUT_TAG:-$(gh api repos/Keeperorowner/NagramXF/releases/latest -q .tag_name)}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          path: overlay-repo
+
+      - uses: actions/checkout@v4
+        with:
+          repository: Keeperorowner/NagramXF
+          ref: ${{ steps.tag.outputs.tag }}
+          submodules: recursive
+          path: upstream
+
+      - name: Apply patches (fails early if an anchor broke)
+        run: |
+          bash overlay-repo/custom/apply.sh upstream
+          cat overlay-repo/custom/test/fast-test.gradle >> upstream/TMessagesProj/build.gradle
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      - uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: xmods-test-arm64
+          max-size: 1G
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "build-tools;36.0.0 ndk;27.2.12479018 platforms;android-36"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11.9'
+          cache: pip
+          cache-dependency-path: overlay-repo/.github/workflows/xmods-test.yml
+
+      - run: pip install Cython==3.0.11
+
+      - name: Signing and Gradle config
+        working-directory: upstream
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASS_SECRET: ${{ secrets.KEYSTORE_PASS }}
+          ALIAS_NAME_SECRET: ${{ secrets.ALIAS_NAME }}
+          ALIAS_PASS_SECRET: ${{ secrets.ALIAS_PASS }}
+        run: |
+          echo "sdk.dir=${ANDROID_HOME}" >> local.properties
+          sed -i '/^org\.gradle\.jvmargs=/d' gradle.properties
+          printf '\norg.gradle.jvmargs=-Xmx8G -XX:MaxMetaspaceSize=2G -XX:+UseParallelGC -Dfile.encoding=UTF-8\norg.gradle.caching=true\n' >> gradle.properties
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > TMessagesProj/release.keystore
+            P="$KEYSTORE_PASS_SECRET"; A="$ALIAS_NAME_SECRET"; AP="$ALIAS_PASS_SECRET"
+          else
+            cp ../overlay-repo/custom/test/test.keystore TMessagesProj/release.keystore
+            P=xmodstest123; A=xmodstest; AP=xmodstest123
+          fi
+          printf 'KEYSTORE_PASS=%s\nALIAS_NAME=%s\nALIAS_PASS=%s\n' "$P" "$A" "$AP" >> local.properties
+
+      - name: Build
+        working-directory: upstream
+        env:
+          COMMIT_ID: test
+          BUILD_TIMESTAMP: '1700000000'
+        run: bash gradlew :TMessagesProj:assembleRelease --build-cache
+
+      - name: Collect APK
+        run: |
+          mkdir dist
+          find upstream/TMessagesProj/build/outputs/apk -name '*.apk' -exec cp {} dist/ \;
+          ls -lh dist
+
+      - name: Publish to test-apk pre-release (direct download)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete test-apk -R "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
+          gh release create test-apk dist/*.apk -R "$GITHUB_REPOSITORY" --prerelease \
+            --target "$GITHUB_SHA" --title "Test build ${GITHUB_SHA::7}" --notes "Upstream ${{ steps.tag.outputs.tag }}"
