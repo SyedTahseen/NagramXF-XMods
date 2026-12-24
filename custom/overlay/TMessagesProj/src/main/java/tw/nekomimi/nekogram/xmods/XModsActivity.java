@@ -89,6 +89,14 @@ public class XModsActivity extends BaseNekoXSettingsActivity {
     });
     private final AbstractConfigCell dividerMediaTransformer = cellGroup.appendCell(new ConfigCellDivider());
 
+    private final AbstractConfigCell transcribeRow = cellGroup.appendCell(new ConfigCellText("XModsTrTitle", () -> XTranscribeHelper.showSettings(this)) {
+        @Override
+        public String getTitle() {
+            return getString(R.string.XModsTrTitle);
+        }
+    });
+    private final AbstractConfigCell dividerTranscribe = cellGroup.appendCell(new ConfigCellDivider());
+
     private final AbstractConfigCell headerAyuTools = cellGroup.appendCell(new ConfigCellHeader(getString(R.string.XModsSectionSpyAndDeleted)));
     private final AbstractConfigCell spyModeRow = cellGroup.appendCell(new ConfigCellText("XModsSpyMode", () -> presentFragment(new XModsSpyModeActivity())) {
         @Override

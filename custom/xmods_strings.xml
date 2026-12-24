@@ -176,4 +176,15 @@
     <string name="XModsSpyNoAccountData">No saved Spy Mode account data found.</string>
     <string name="XModsSpyAccountLine">ID: %1$d • Total: %2$d\nRead: %3$d • Deleted msgs: %4$d • Edits: %5$d • Deleted dialogs: %6$d</string>
     <string name="XModsSpySharedLastSeenNote">Last seen (shared across accounts): %d</string>
+    <string name="XModsTrTitle">Transcription</string>
+    <string name="XModsTrService">Service</string>
+    <string name="XModsTrFallback">Backup service</string>
+    <string name="XModsTrSpeakers">Label speakers</string>
+    <string name="XModsTrThinking">Gemini thinking</string>
+    <string name="XModsTrNagram">NagramXF setting</string>
+    <string name="XModsTrNone">None</string>
+    <string name="XModsTrNoKey">Add an API key in X-Mods, Transcription</string>
+    <string name="XModsTrTimeout">Transcription timed out</string>
+    <string name="XModsTrClear">Clear transcription</string>
+    <string name="XModsTrWorking">Transcribing...</string>
 </resources>
