@@ -28,6 +28,7 @@ import org.telegram.tgnet.TLRPC;
 import org.telegram.utils.settings.SharedSettings;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ChatActivity;
+import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.ChatActivityEnterView;
 import org.telegram.ui.Components.ChatAttachAlert;
@@ -52,7 +53,11 @@ public class XMediaTransformer {
     private static final long ROUND_MAX_BYTES = 8 * 1024 * 1024;
     private static final long CHUNK_STAGGER_MS = 700L;
 
+    private static final int MENU_ROUND = 19910;
+    private static final int MENU_ROUND_ONCE = 19911;
+
     private static boolean pendingPhotoViewerRound;
+    private static boolean pendingPhotoViewerOnce;
     private static long pendingPhotoViewerTs;
 
     /** One video or audio file picked by the user. */
@@ -103,15 +108,78 @@ public class XMediaTransformer {
         }
     }
 
-    public static void addPhotoViewerOptions(ItemOptions options, boolean isCurrentVideo) {
-        if (options == null || !isCurrentVideo || !XModsConfig.mediaTransformerEnabled.Bool()) {
+    public static void addPhotoViewerOptions(ItemOptions options, boolean isCurrentVideo, ChatActivity chat) {
+        if (options == null || !isCurrentVideo || chat == null || !XModsConfig.mediaTransformerEnabled.Bool()) {
             return;
         }
-        options.add(R.drawable.menu_videocall, LocaleController.getString(R.string.XModsMTSendAsRound), () -> {
-            pendingPhotoViewerRound = true;
-            pendingPhotoViewerTs = System.currentTimeMillis();
-            PhotoViewer.getInstance().xTriggerSend();
-        });
+        options.add(R.drawable.menu_videocall, LocaleController.getString(R.string.XModsMTSendAsRound), () -> triggerViewer(false));
+        if (canSelfDestruct(chat)) {
+            options.add(R.drawable.msg_secret, LocaleController.getString(R.string.XModsMTSendAsRoundBurn), () -> triggerViewer(true));
+        }
+    }
+
+    private static void triggerViewer(boolean once) {
+        pendingPhotoViewerRound = true;
+        pendingPhotoViewerOnce = once;
+        pendingPhotoViewerTs = System.currentTimeMillis();
+        PhotoViewer.getInstance().xTriggerSend();
+    }
+
+    /** Items in the three dot menu shown while videos are selected in the gallery. */
+    public static void addHeaderItems(ActionBarMenuItem menu) {
+        menu.addSubItem(MENU_ROUND, R.drawable.menu_videocall, LocaleController.getString(R.string.XModsMTSendAsRound));
+        menu.addSubItem(MENU_ROUND_ONCE, R.drawable.msg_secret, LocaleController.getString(R.string.XModsMTSendAsRoundBurn));
+        hideHeaderItems(menu);
+    }
+
+    public static void hideHeaderItems(ActionBarMenuItem menu) {
+        menu.hideSubItem(MENU_ROUND);
+        menu.hideSubItem(MENU_ROUND_ONCE);
+    }
+
+    public static void updateHeaderItems(ActionBarMenuItem menu, HashMap<Object, Object> selected, BaseFragment fragment) {
+        boolean video = false;
+        for (Object value : selected.values()) {
+            if (value instanceof MediaController.PhotoEntry entry && entry.isVideo) {
+                video = true;
+                break;
+            }
+        }
+        if (video && fragment instanceof ChatActivity chat && XModsConfig.mediaTransformerEnabled.Bool()
+                && chat.getChatMode() != ChatActivity.MODE_SCHEDULED) {
+            menu.showSubItem(MENU_ROUND);
+            if (canSelfDestruct(chat)) {
+                menu.showSubItem(MENU_ROUND_ONCE);
+            } else {
+                menu.hideSubItem(MENU_ROUND_ONCE);
+            }
+        } else {
+            hideHeaderItems(menu);
+        }
+    }
+
+    public static boolean onHeaderItem(int id, ChatAttachAlert alert, ChatAttachAlertPhotoLayout photoLayout) {
+        if (id != MENU_ROUND && id != MENU_ROUND_ONCE) {
+            return false;
+        }
+        if (alert.getBaseFragment() instanceof ChatActivity chat) {
+            ArrayList<Item> items = videoItems(photoLayout);
+            if (!items.isEmpty()) {
+                launch(chat, chat.getCurrentAccount(), items, true, id == MENU_ROUND_ONCE, 0L);
+            }
+        }
+        return true;
+    }
+
+    private static ArrayList<Item> videoItems(ChatAttachAlertPhotoLayout photoLayout) {
+        ArrayList<Item> items = new ArrayList<>();
+        for (MediaController.PhotoEntry entry : collectSelectedVideos(photoLayout)) {
+            Item item = new Item(entry.path);
+            item.edits = entry.editedInfo;
+            item.crop = entry.editedInfo != null && entry.editedInfo.cropState != null ? entry.editedInfo.cropState : entry.cropState;
+            items.add(item);
+        }
+        return items;
     }
 
     public static boolean handlePhotoViewerSend(
@@ -126,6 +194,7 @@ public class XMediaTransformer {
             int scheduleRepeatPeriod
     ) {
         boolean round = pendingPhotoViewerRound && System.currentTimeMillis() - pendingPhotoViewerTs <= 10_000L;
+        boolean once = pendingPhotoViewerOnce;
         pendingPhotoViewerRound = false;
         if (!round || !XModsConfig.mediaTransformerEnabled.Bool() || parentChatActivity == null
                 || imagesArrLocals == null || currentIndex < 0 || currentIndex >= imagesArrLocals.size()) {
@@ -146,8 +215,9 @@ public class XMediaTransformer {
         target.notify = notify;
         target.scheduleDate = scheduleDate;
         target.scheduleRepeatPeriod = scheduleRepeatPeriod;
-        // Let the viewer close before the editor opens on top of the chat.
-        AndroidUtilities.runOnUIThread(() -> openRound(target, item, true, false), 250);
+        // The viewer stays open underneath, so Cancel returns to it
+        viewer.xPause();
+        openRound(target, item, true, once);
         return true;
     }
 
@@ -176,12 +246,7 @@ public class XMediaTransformer {
         ArrayList<Item> items = new ArrayList<>();
         boolean video = true;
         if (currentAttachLayout == photoLayout || currentAttachLayout == photoPreviewLayout) {
-            for (MediaController.PhotoEntry entry : collectSelectedVideos(photoLayout)) {
-                Item item = new Item(entry.path);
-                item.edits = entry.editedInfo;
-                item.crop = entry.editedInfo != null && entry.editedInfo.cropState != null ? entry.editedInfo.cropState : entry.cropState;
-                items.add(item);
-            }
+            items.addAll(videoItems(photoLayout));
         } else if (audioLayout != null && currentAttachLayout == audioLayout) {
             video = false;
             for (MessageObject message : audioLayout.getSelected()) {
@@ -209,32 +274,31 @@ public class XMediaTransformer {
         }
         final boolean isVideo = video;
         final int icon = isVideo ? R.drawable.menu_videocall : R.drawable.msg_voice_unmuted;
-        final int title = isVideo ? R.string.XModsMTSendAsRound : R.string.XModsMTSendAsVoice;
-        options.add(icon, LocaleController.getString(title), () ->
-                launch(alert, chatActivity, currentAccount, options, messageSendPreview, items, isVideo, false, effectId));
-        // A single item gets its "view once" switch inside the editor.
-        if (items.size() > 1 && canSelfDestruct(chatActivity)) {
-            final int burnTitle = isVideo ? R.string.XModsMTSendAsRoundBurn : R.string.XModsMTSendAsVoiceBurn;
-            options.add(R.drawable.msg_secret, LocaleController.getString(burnTitle), () ->
-                    launch(alert, chatActivity, currentAccount, options, messageSendPreview, items, isVideo, true, effectId));
+        options.add(icon, LocaleController.getString(isVideo ? R.string.XModsMTSendAsRound : R.string.XModsMTSendAsVoice), () -> {
+            dismissAlertAndPreview(alert, options, messageSendPreview);
+            launch(chatActivity, currentAccount, items, isVideo, false, effectId);
+        });
+        if (canSelfDestruct(chatActivity)) {
+            options.add(R.drawable.msg_secret, LocaleController.getString(isVideo ? R.string.XModsMTSendAsRoundBurn : R.string.XModsMTSendAsVoiceBurn), () -> {
+                dismissAlertAndPreview(alert, options, messageSendPreview);
+                launch(chatActivity, currentAccount, items, isVideo, true, effectId);
+            });
         }
     }
 
     private static void launch(
-            ChatAttachAlert alert,
             ChatActivity chatActivity,
             int currentAccount,
-            ItemOptions options,
-            MessageSendPreview preview,
             ArrayList<Item> items,
             boolean video,
             boolean once,
             long effectId
     ) {
         Target target = Target.of(chatActivity, currentAccount, effectId);
-        dismissAlertAndPreview(alert, options, preview);
-        alert.dismiss(true);
         boolean edit = items.size() == 1;
+        if (!edit) {
+            closeHosts(target);
+        }
         for (Item item : items) {
             if (video) {
                 openRound(target, item, edit, once);
@@ -248,13 +312,25 @@ public class XMediaTransformer {
         }
     }
 
+    /** Closes the viewer and the gallery sheet once something is really being sent. */
+    private static void closeHosts(Target target) {
+        if (PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible()) {
+            PhotoViewer.getInstance().closePhoto(false, false);
+        }
+        ChatAttachAlert alert = target.chat.chatAttachAlert;
+        if (alert != null && alert.isShowing()) {
+            alert.dismiss(true);
+        }
+    }
+
     private static boolean canSelfDestruct(ChatActivity chatActivity) {
         TLRPC.User user = chatActivity.getCurrentUser();
         return user != null && !user.bot && !user.self && DialogObject.isUserDialog(chatActivity.getDialogId());
     }
 
     private static void openRound(Target target, Item item, boolean edit, boolean once) {
-        Utilities.globalQueue.postRunnable(() -> {
+        // Own thread: the shared background queue can be busy with gallery work
+        new Thread(() -> {
             MediaMetadataRetriever retriever = new MediaMetadataRetriever();
             try {
                 retriever.setDataSource(item.path);
@@ -279,11 +355,18 @@ public class XMediaTransformer {
                     source.endMs = item.edits.endTime > 0 ? Math.min(duration, item.edits.endTime / 1000L) : -1;
                     source.muted = item.edits.muted || item.edits.volume <= 0f;
                 }
+                source.once = once;
+                if (edit) {
+                    source.frame = retriever.getFrameAtTime(Math.max(0, source.startMs) * 1000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+                }
                 AndroidUtilities.runOnUIThread(() -> {
-                    XMediaEditor.Callback send = result -> sendRound(target, item, source, rawWidth, rawHeight, rotation, result);
+                    XMediaEditor.Callback send = result -> {
+                        closeHosts(target);
+                        sendRound(target, item, source, rawWidth, rawHeight, rotation, result);
+                    };
                     Activity activity = target.chat.getParentActivity();
                     if (edit && activity != null && !activity.isFinishing()) {
-                        new XMediaEditor(activity, source, canSelfDestruct(target.chat), send).show();
+                        new XMediaEditor(activity, source, send).show();
                     } else if (!edit) {
                         send.send(defaults(source, once));
                     }
@@ -296,7 +379,7 @@ public class XMediaTransformer {
                     retriever.release();
                 } catch (Exception ignored) {}
             }
-        });
+        }).start();
     }
 
     /** Result for items sent without the editor: keep their gallery edits, otherwise center crop. */
@@ -305,6 +388,7 @@ public class XMediaTransformer {
         result.startMs = Math.max(0, source.startMs);
         result.endMs = source.endMs > 0 ? source.endMs : source.durationMs;
         result.once = once;
+        result.size = XModsConfig.getRoundSize();
         result.muted = source.muted;
         if (source.video) {
             if (source.crop != null) {
@@ -326,12 +410,14 @@ public class XMediaTransformer {
 
     private static void sendRound(Target target, Item item, XMediaEditor.Source source,
                                   int rawWidth, int rawHeight, int rotation, XMediaEditor.Result result) {
-        final int size = XModsConfig.getRoundSize();
+        final int size = result.size;
         final int ttl = result.once && canSelfDestruct(target.chat) ? SELF_DESTRUCT_TTL : 0;
         result.crop.transformWidth = size;
         result.crop.transformHeight = size;
         final int count = chunkCount(result.endMs - result.startMs);
         target.clearReplyPanel();
+        XProgressCard card = XProgressCard.show(target.chat, target.account, R.string.XModsMTPreparingRound, count);
+        card.watchSource(item.path);
         Utilities.globalQueue.postRunnable(() -> {
             for (int i = 0; i < count; i++) {
                 long start = result.startMs + i * ROUND_CHUNK_MS;
@@ -420,11 +506,15 @@ public class XMediaTransformer {
                 XMediaEditor.Source source = new XMediaEditor.Source();
                 source.path = path;
                 source.durationMs = duration;
+                source.once = once;
                 AndroidUtilities.runOnUIThread(() -> {
-                    XMediaEditor.Callback send = result -> sendVoice(target, path, result);
+                    XMediaEditor.Callback send = result -> {
+                        closeHosts(target);
+                        sendVoice(target, path, result);
+                    };
                     Activity activity = target.chat.getParentActivity();
                     if (edit && activity != null && !activity.isFinishing()) {
-                        new XMediaEditor(activity, source, canSelfDestruct(target.chat), send).show();
+                        new XMediaEditor(activity, source, send).show();
                     } else if (!edit) {
                         send.send(defaults(source, once));
                     }
@@ -446,8 +536,7 @@ public class XMediaTransformer {
             showError(target.chat, R.string.XModsMTVoiceError);
             return;
         }
-        BulletinFactory.of(target.chat).createSimpleBulletin(
-                R.raw.info, LocaleController.getString(R.string.XModsMTCreatingVoice)).show();
+        XProgressCard card = XProgressCard.show(target.chat, target.account, R.string.XModsMTCreatingVoice, 1);
         final boolean once = result.once && canSelfDestruct(target.chat);
         target.clearReplyPanel();
 
@@ -467,6 +556,7 @@ public class XMediaTransformer {
             double duration = XAudioTools.toOpus(mc, sourcePath, output, result.startMs * 1000L, result.endMs * 1000L);
             if (duration <= 0 || output.length() == 0) {
                 output.delete();
+                AndroidUtilities.runOnUIThread(card::dismiss);
                 showError(target.chat, R.string.XModsMTVoiceError);
                 return;
             }
@@ -490,6 +580,7 @@ public class XMediaTransformer {
                 params.sendMessageChatArguments = target.chatArgs;
                 params.monoForumPeer = target.monoForumPeer;
                 params.effect_id = target.effectId;
+                card.watchUpload(output.getAbsolutePath());
                 SendMessagesHelper.getInstance(target.account).sendMessage(params);
             });
         });

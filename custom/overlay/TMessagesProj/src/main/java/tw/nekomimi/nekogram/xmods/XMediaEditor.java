@@ -1,5 +1,15 @@
 package tw.nekomimi.nekogram.xmods;
 
+import android.graphics.Bitmap;
+import android.graphics.RectF;
+import android.graphics.drawable.ColorDrawable;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
+import android.widget.ScrollView;
+import androidx.core.graphics.ColorUtils;
+import org.telegram.ui.ActionBar.AlertDialog;
+import org.telegram.ui.Components.VideoTimelinePlayView;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
 
@@ -46,6 +56,7 @@ final class XMediaEditor {
         long endMs;
         boolean once;
         boolean muted;
+        int size;
         /** Square region in the displayed (rotated and mirrored) frame; null for audio. */
         MediaController.CropState crop;
     }
@@ -64,12 +75,14 @@ final class XMediaEditor {
         long startMs = -1;
         long endMs = -1;
         boolean muted;
+        boolean once;
+        /** First frame, shown until the player draws. */
+        Bitmap frame;
         MediaController.CropState crop;
     }
 
     private final Source source;
     private final Callback callback;
-    private final boolean canOnce;
     private final Activity activity;
     private final Result result = new Result();
     private final AtomicBoolean closed = new AtomicBoolean();
@@ -81,9 +94,14 @@ final class XMediaEditor {
     private boolean prepared;
     private boolean playing = true;
     private XRangeBar range;
+    private VideoTimelinePlayView timeline;
+    private View canvasView;
+    private final RectF box = new RectF();
+    private long startMs;
+    private long endMs;
+    private boolean scrubbing;
     private TextView time;
     private TextView play;
-    private int viewport;
 
     // Crop, expressed in the displayed frame.
     private float centerX = 0.5f;
@@ -94,12 +112,13 @@ final class XMediaEditor {
     private float lastX;
     private float lastY;
 
-    XMediaEditor(Activity activity, Source source, boolean canOnce, Callback callback) {
+    XMediaEditor(Activity activity, Source source, Callback callback) {
         this.activity = activity;
         this.source = source;
-        this.canOnce = canOnce;
         this.callback = callback;
         result.muted = source.muted;
+        result.once = source.once;
+        result.size = XModsConfig.getRoundSize();
         MediaController.CropState crop = source.crop;
         if (crop != null && source.video) {
             turn = ((crop.transformRotation % 360) + 360) % 360;
@@ -137,116 +156,107 @@ final class XMediaEditor {
     }
 
     void show() {
-        dialog = new Dialog(activity, android.R.style.Theme_Black_NoTitleBar);
-        int accent = Theme.getColor(Theme.key_featuredStickers_addButton);
+        dialog = new Dialog(activity, android.R.style.Theme_Translucent_NoTitleBar_Fullscreen);
+        startMs = Math.max(0, source.startMs);
+        endMs = source.endMs > 0 ? source.endMs : source.durationMs;
+        if (source.video) {
+            // A single video note is limited to one minute
+            endMs = Math.min(endMs, startMs + XMediaTransformer.ROUND_CHUNK_MS);
+            playing = false;
+        }
+
         LinearLayout root = new LinearLayout(activity);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(0xff000000);
-        root.setFitsSystemWindows(true);
-        root.setGravity(Gravity.CENTER_HORIZONTAL);
+        root.setBackgroundColor(0xf2000000);
+        root.setClickable(true);
 
-        TextView close = button("✕", v -> dialog.dismiss());
-        root.addView(close, LayoutHelper.createLinear(48, 44, Gravity.LEFT, 8, 4, 0, 0));
+        LinearLayout column = new LinearLayout(activity);
+        column.setOrientation(LinearLayout.VERTICAL);
+        column.setGravity(Gravity.CENTER);
+        TextView title = label(getString(source.video ? R.string.XModsMTVideoTitle : R.string.XModsMTVoiceTitle), 14);
+        title.setPadding(dp(18), dp(14), dp(18), dp(10));
+        column.addView(title, row(-1, -2, 0, 0));
 
-        FrameLayout stage = new FrameLayout(activity);
-        root.addView(stage, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 0, 1f));
         if (source.video) {
-            viewport = Math.min(AndroidUtilities.displaySize.x - dp(24), (int) (AndroidUtilities.displaySize.y * 0.55f));
-            FrameLayout preview = new FrameLayout(activity);
-            texture = new TextureView(activity);
-            texture.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
-                @Override
-                public void onSurfaceTextureAvailable(@NonNull SurfaceTexture st, int w, int h) {
-                    surface = new Surface(st);
-                    viewport = w;
-                    applyTransform();
-                    preparePlayer();
-                }
-
-                @Override
-                public void onSurfaceTextureSizeChanged(@NonNull SurfaceTexture st, int w, int h) {
-                    viewport = w;
-                    applyTransform();
-                }
-
-                @Override
-                public boolean onSurfaceTextureDestroyed(@NonNull SurfaceTexture st) {
-                    releasePlayer();
-                    return true;
-                }
-
-                @Override
-                public void onSurfaceTextureUpdated(@NonNull SurfaceTexture st) {
-                }
-            });
-            preview.addView(texture, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
-            preview.addView(circleOverlay(), LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
-            stage.addView(preview, new FrameLayout.LayoutParams(viewport, viewport, Gravity.CENTER));
+            int width = Math.max(dp(64), AndroidUtilities.displaySize.x - dp(16));
+            int height = Math.max(dp(64), AndroidUtilities.displaySize.y - AndroidUtilities.statusBarHeight
+                    - AndroidUtilities.navigationBarHeight - dp(330));
+            column.addView(videoStage(width, height), row(width, height, 0, 0));
+            TextView hint = label(getString(R.string.XModsMTDragHint), 13);
+            hint.setTextColor(0xa0ffffff);
+            column.addView(hint, row(-1, -2, 10, 4));
+            column.addView(pills(), row(-1, 34, 4, 4));
+            TextView quality = label(resolutionText(), 14);
+            quality.setPadding(dp(18), dp(8), dp(18), dp(8));
+            quality.setOnClickListener(v -> chooseResolution(quality));
+            column.addView(quality, row(-1, -2, 0, 0));
         } else {
             TextView name = label(new File(source.path).getName(), 18);
-            stage.addView(name, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER, 24, 0, 24, 0));
+            column.addView(name, row(-1, -2, 24, 24));
         }
 
-        long max = source.durationMs;
-        range = new XRangeBar(activity, max, Math.max(0, source.startMs), source.endMs > 0 ? source.endMs : max, accent, (start, end, seek) -> {
-            seek(seek);
-            updateTime();
-        });
-        time = label("", 14);
-        root.addView(time, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 16, 8, 16, 4));
-        root.addView(range, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 60, 4, 0, 4, 8));
+        time = label("", 13);
+        time.setTextColor(0xdcffffff);
+        column.addView(time, row(-1, -2, 4, 4));
 
-        LinearLayout tools = new LinearLayout(activity);
-        tools.setGravity(Gravity.CENTER);
         if (source.video) {
-            addTool(tools, button(getString(R.string.XModsMTRotate), v -> {
-                turn = (turn + 90) % 360;
-                float x = centerX;
-                centerX = 1f - centerY;
-                centerY = x;
-                clamp();
-                applyTransform();
-            }));
-            addTool(tools, button(getString(R.string.XModsMTFlip), v -> {
-                // Mirroring is applied before rotation, so negate the turn to flip the screen horizontally.
-                mirrored = !mirrored;
-                turn = (360 - turn) % 360;
-                centerX = 1f - centerX;
-                applyTransform();
-            }));
-            TextView mute = button(getString(R.string.XModsMTMute), v -> {
-                result.muted = !result.muted;
-                mark((TextView) v, result.muted);
-                applyVolume();
+            column.addView(videoTimeline(), row(-1, 48, 0, 8));
+        } else {
+            range = new XRangeBar(activity, source.durationMs, startMs, endMs, accent(), (start, end, seek) -> {
+                startMs = start;
+                endMs = end;
+                seek(seek);
+                updateTime();
             });
-            mark(mute, result.muted);
-            addTool(tools, mute);
+            column.addView(range, row(-1, 60, 0, 8));
+            play = button(getString(R.string.XModsMTPlayPart), v -> togglePlay());
+            play.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(20), 0x46ffffff, 0x60ffffff));
+            playing = false;
+            column.addView(play, row(-2, 36, 6, 8));
         }
-        if (canOnce) {
-            TextView once = button(getString(R.string.XModsMTOnce), v -> {
-                result.once = !result.once;
-                mark((TextView) v, result.once);
-            });
-            mark(once, false);
-            addTool(tools, once);
-        }
-        root.addView(tools, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 44));
 
-        LinearLayout bottom = new LinearLayout(activity);
-        play = button("❚❚", v -> togglePlay());
-        bottom.addView(play, LayoutHelper.createLinear(72, 48));
-        TextView send = button(getString(R.string.Send), v -> confirm());
-        send.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(24), accent, accent));
-        bottom.addView(send, LayoutHelper.createLinear(0, 48, 1f));
-        root.addView(bottom, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, 16, 8, 16, 16));
+        ScrollView scroll = new ScrollView(activity);
+        scroll.setFillViewport(true);
+        scroll.setPadding(0, AndroidUtilities.statusBarHeight, 0, 0);
+        scroll.addView(column, new FrameLayout.LayoutParams(-1, -2));
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        View divider = new View(activity);
+        divider.setBackgroundColor(0x24ffffff);
+        root.addView(divider, new LinearLayout.LayoutParams(-1, Math.max(1, dp(1))));
+
+        LinearLayout buttons = new LinearLayout(activity);
+        buttons.setPadding(dp(12), dp(8), dp(12), Math.max(dp(12), AndroidUtilities.navigationBarHeight + dp(8)));
+        TextView cancel = actionButton(getString(R.string.Cancel), 0xebffffff, 0x18ffffff, v -> dialog.dismiss());
+        TextView send = actionButton(getString(R.string.Send), accent(), (accent() & 0x00ffffff) | 0x2a000000, v -> confirm());
+        LinearLayout.LayoutParams left = new LinearLayout.LayoutParams(0, dp(46), 1f);
+        left.rightMargin = dp(6);
+        LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(0, dp(46), 1f);
+        right.leftMargin = dp(6);
+        buttons.addView(cancel, left);
+        buttons.addView(send, right);
+        root.addView(buttons, new LinearLayout.LayoutParams(-1, -2));
 
         dialog.setContentView(root);
+        dialog.setCanceledOnTouchOutside(false);
         dialog.setOnDismissListener(d -> {
             closed.set(true);
             AndroidUtilities.cancelRunOnUIThread(tick);
             releasePlayer();
+            if (timeline != null) {
+                timeline.destroy();
+            }
         });
+        Window window = dialog.getWindow();
+        if (window != null) {
+            // Same layer as the full screen photo viewer, so the editor opens above it
+            window.setType(WindowManager.LayoutParams.LAST_APPLICATION_WINDOW);
+            window.setBackgroundDrawable(new ColorDrawable(0));
+            window.setLayout(-1, -1);
+        }
+        root.setAlpha(0f);
         dialog.show();
+        root.animate().alpha(1f).setDuration(180).start();
         updateTime();
         tick.run();
 
@@ -260,9 +270,229 @@ final class XMediaEditor {
         }
     }
 
+    private static int accent() {
+        int color = Theme.getColor(Theme.key_featuredStickers_addButton) | 0xff000000;
+        return AndroidUtilities.computePerceivedBrightness(color) < 0.6f ? ColorUtils.blendARGB(color, 0xffffffff, 0.35f) : color;
+    }
+
+    /** Width and height: -1 match, -2 wrap, values under 100 are dp, larger values are pixels. */
+    private static LinearLayout.LayoutParams row(int width, int height, int top, int bottom) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                width > 0 && width < 100 ? dp(width) : width, height > 0 && height < 100 ? dp(height) : height);
+        params.topMargin = dp(top);
+        params.bottomMargin = dp(bottom);
+        params.gravity = Gravity.CENTER_HORIZONTAL;
+        return params;
+    }
+
+    private TextView actionButton(String text, int color, int background, View.OnClickListener listener) {
+        TextView view = button(text, listener);
+        view.setTextColor(color);
+        view.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(12), background, background));
+        return view;
+    }
+
+    private View videoStage(int width, int height) {
+        FrameLayout stage = new FrameLayout(activity);
+        final Paint bitmapPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
+        View still = new View(activity) {
+            @Override
+            protected void onDraw(@NonNull Canvas canvas) {
+                Bitmap frame = source.frame;
+                if (frame == null) return;
+                Matrix m = orientation(frame.getWidth(), frame.getHeight(), box.width(), box.height());
+                m.postTranslate(box.left, box.top);
+                canvas.drawBitmap(frame, m, bitmapPaint);
+            }
+        };
+        stage.addView(still, new FrameLayout.LayoutParams(width, height));
+
+        texture = new TextureView(activity);
+        texture.setOpaque(false);
+        texture.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
+            @Override
+            public void onSurfaceTextureAvailable(@NonNull SurfaceTexture st, int w, int h) {
+                surface = new Surface(st);
+                applyTransform();
+                preparePlayer();
+            }
+
+            @Override
+            public void onSurfaceTextureSizeChanged(@NonNull SurfaceTexture st, int w, int h) {
+                applyTransform();
+            }
+
+            @Override
+            public boolean onSurfaceTextureDestroyed(@NonNull SurfaceTexture st) {
+                releasePlayer();
+                return true;
+            }
+
+            @Override
+            public void onSurfaceTextureUpdated(@NonNull SurfaceTexture st) {
+            }
+        });
+        stage.addView(texture);
+        canvasView = still;
+        View overlay = circleOverlay();
+        stage.addView(overlay, new FrameLayout.LayoutParams(width, height));
+
+        int playSide = (int) (Math.min(width, height) * 0.2f);
+        play = button("▶", v -> togglePlay());
+        play.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
+        play.setPadding(0, 0, 0, 0);
+        play.setBackground(Theme.createSimpleSelectorRoundRectDrawable(playSide / 2, 0x6e000000, 0x90000000));
+        stage.addView(play, new FrameLayout.LayoutParams(playSide, playSide, Gravity.CENTER));
+
+        layoutVideo(width, height);
+        return stage;
+    }
+
+    private void layoutVideo(int width, int height) {
+        float scale = Math.min(width / turnedWidth(), height / turnedHeight());
+        float w = turnedWidth() * scale;
+        float h = turnedHeight() * scale;
+        box.set((width - w) / 2f, (height - h) / 2f, (width + w) / 2f, (height + h) / 2f);
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams((int) w, (int) h);
+        params.leftMargin = (int) box.left;
+        params.topMargin = (int) box.top;
+        texture.setLayoutParams(params);
+        applyTransform();
+        if (canvasView != null) canvasView.invalidate();
+    }
+
+    private Matrix orientation(float contentWidth, float contentHeight, float width, float height) {
+        Matrix m = new Matrix();
+        m.postScale(1f / contentWidth, 1f / contentHeight);
+        if (mirrored) {
+            m.postScale(-1f, 1f, 0.5f, 0.5f);
+        }
+        m.postRotate(turn, 0.5f, 0.5f);
+        m.postScale(width, height);
+        return m;
+    }
+
+    private View pills() {
+        LinearLayout tools = new LinearLayout(activity);
+        tools.setGravity(Gravity.CENTER);
+        TextView rotate = pill(getString(R.string.XModsMTRotate));
+        TextView mirror = pill(getString(R.string.XModsMTFlip));
+        TextView sound = pill("");
+        Runnable update = () -> {
+            mark(rotate, turn != 0);
+            mark(mirror, mirrored);
+            mark(sound, result.muted);
+            sound.setText(getString(result.muted ? R.string.XModsMTMuted : R.string.XModsMTSoundOn));
+        };
+        rotate.setOnClickListener(v -> {
+            turn = (turn + 270) % 360;
+            float x = centerX;
+            centerX = centerY;
+            centerY = 1f - x;
+            orientationChanged();
+            update.run();
+        });
+        mirror.setOnClickListener(v -> {
+            // Mirroring is applied before rotation, so negate the turn to flip the screen horizontally.
+            mirrored = !mirrored;
+            turn = (360 - turn) % 360;
+            centerX = 1f - centerX;
+            orientationChanged();
+            update.run();
+        });
+        sound.setOnClickListener(v -> {
+            result.muted = !result.muted;
+            applyVolume();
+            update.run();
+        });
+        update.run();
+        for (TextView view : new TextView[]{rotate, mirror, sound}) {
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, dp(34));
+            params.leftMargin = params.rightMargin = dp(4);
+            tools.addView(view, params);
+        }
+        return tools;
+    }
+
+    private TextView pill(String text) {
+        TextView view = label(text, 14);
+        view.setPadding(dp(14), 0, dp(14), 0);
+        return view;
+    }
+
+    private void orientationChanged() {
+        clamp();
+        View parent = (View) texture.getParent();
+        layoutVideo(parent.getWidth(), parent.getHeight());
+        ((ViewGroup) parent).getChildAt(2).invalidate();
+    }
+
+    private String resolutionText() {
+        return getString(R.string.XModsMTResolution) + ": " + result.size + " × " + result.size + "  ▾";
+    }
+
+    private void chooseResolution(TextView quality) {
+        CharSequence[] items = new CharSequence[XModsConfig.ROUND_SIZES.length];
+        for (int i = 0; i < items.length; i++) {
+            items[i] = XModsConfig.ROUND_SIZES[i] + " × " + XModsConfig.ROUND_SIZES[i];
+        }
+        AlertDialog.Builder builder = new AlertDialog.Builder(activity);
+        builder.setTitle(getString(R.string.XModsMTResolution));
+        builder.setItems(items, (d, which) -> {
+            result.size = XModsConfig.ROUND_SIZES[which];
+            XModsConfig.mtRoundSize.setConfigInt(which);
+            quality.setText(resolutionText());
+        });
+        AlertDialog alert = builder.create();
+        if (alert.getWindow() != null) {
+            alert.getWindow().setType(WindowManager.LayoutParams.LAST_APPLICATION_WINDOW);
+        }
+        alert.show();
+    }
+
+    private View videoTimeline() {
+        timeline = new VideoTimelinePlayView(activity);
+        float total = Math.max(1f, source.durationMs);
+        timeline.setVideoPath(source.path, 0, startMs / total, endMs / total, 0);
+        timeline.setMaxProgressDiff(Math.min(1f, XMediaTransformer.ROUND_CHUNK_MS / total));
+        timeline.setDelegate(new VideoTimelinePlayView.VideoTimelineViewDelegate() {
+            @Override
+            public void onLeftProgressChanged(float progress) {
+                startMs = (long) (progress * source.durationMs);
+                seek(startMs);
+                updateTime();
+            }
+
+            @Override
+            public void onRightProgressChanged(float progress) {
+                endMs = (long) (progress * source.durationMs);
+                seek(Math.max(startMs, endMs - 100));
+                updateTime();
+            }
+
+            @Override
+            public void onPlayProgressChanged(float progress) {
+                seek((long) (progress * source.durationMs));
+            }
+
+            @Override
+            public void didStartDragging(int type) {
+                scrubbing = true;
+                if (prepared && player.isPlaying()) player.pause();
+            }
+
+            @Override
+            public void didStopDragging(int type) {
+                scrubbing = false;
+                if (prepared && playing) player.start();
+            }
+        });
+        return timeline;
+    }
+
     private void confirm() {
-        result.startMs = range.start;
-        result.endMs = range.end;
+        result.startMs = startMs;
+        result.endMs = endMs;
         if (source.video) {
             MediaController.CropState crop = new MediaController.CropState();
             crop.cropPw = side() / turnedWidth();
@@ -279,12 +509,10 @@ final class XMediaEditor {
     }
 
     private void applyTransform() {
-        if (texture == null || viewport <= 0) {
+        if (texture == null || box.isEmpty()) {
             return;
         }
-        Matrix m = cropMatrix(viewport, viewport, turnedWidth(), turnedHeight(), side(),
-                centerX, centerY, turn, mirrored, viewport);
-        texture.setTransform(m);
+        texture.setTransform(orientation(box.width(), box.height(), box.width(), box.height()));
         texture.invalidate();
     }
 
@@ -306,7 +534,7 @@ final class XMediaEditor {
     @SuppressLint("ClickableViewAccessibility")
     private View circleOverlay() {
         final Paint shade = new Paint(Paint.ANTI_ALIAS_FLAG);
-        shade.setColor(0xb0000000);
+        shade.setColor(0x99000000);
         final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
         ring.setStyle(Paint.Style.STROKE);
         ring.setStrokeWidth(dp(2));
@@ -314,7 +542,8 @@ final class XMediaEditor {
         final ScaleGestureDetector scale = new ScaleGestureDetector(activity, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
             @Override
             public boolean onScale(@NonNull ScaleGestureDetector detector) {
-                zoom = Math.max(1f, Math.min(4f, zoom * detector.getScaleFactor()));
+                // Spreading the fingers makes the circle bigger
+                zoom = Math.max(1f, Math.min(4f, zoom / detector.getScaleFactor()));
                 clamp();
                 applyTransform();
                 return true;
@@ -325,17 +554,19 @@ final class XMediaEditor {
 
             @Override
             protected void onDraw(@NonNull Canvas canvas) {
-                float half = getWidth() / 2f;
+                float radius = side() / 2f / turnedWidth() * box.width();
+                float x = box.left + centerX * box.width();
+                float y = box.top + centerY * box.height();
                 path.reset();
-                path.addRect(0, 0, getWidth(), getHeight(), Path.Direction.CW);
-                path.addCircle(half, half, half, Path.Direction.CCW);
+                path.addRect(box, Path.Direction.CW);
+                path.addCircle(x, y, radius, Path.Direction.CCW);
                 canvas.drawPath(path, shade);
-                canvas.drawCircle(half, half, half - dp(1), ring);
+                canvas.drawCircle(x, y, radius - dp(1), ring);
             }
         };
         view.setOnTouchListener((v, event) -> {
             scale.onTouchEvent(event);
-            // Average over the pointers so lifting one finger does not make the image jump.
+            // Average over the pointers so lifting one finger does not make the circle jump.
             int skip = event.getActionMasked() == MotionEvent.ACTION_POINTER_UP ? event.getActionIndex() : -1;
             float x = 0, y = 0;
             int count = 0;
@@ -348,12 +579,15 @@ final class XMediaEditor {
             }
             x /= count;
             y /= count;
-            if (event.getActionMasked() == MotionEvent.ACTION_MOVE) {
-                centerX -= (x - lastX) / v.getWidth() * side() / turnedWidth();
-                centerY -= (y - lastY) / v.getHeight() * side() / turnedHeight();
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                v.getParent().requestDisallowInterceptTouchEvent(true);
+            } else if (event.getActionMasked() == MotionEvent.ACTION_MOVE) {
+                centerX += (x - lastX) / box.width();
+                centerY += (y - lastY) / box.height();
                 clamp();
                 applyTransform();
             }
+            v.invalidate();
             lastX = x;
             lastY = y;
             return true;
@@ -372,13 +606,13 @@ final class XMediaEditor {
             player.setOnPreparedListener(mp -> {
                 prepared = true;
                 applyVolume();
-                seek(range.start);
+                seek(startMs);
                 if (playing) {
                     mp.start();
                 }
             });
             player.setOnCompletionListener(mp -> {
-                seek(range.start);
+                seek(startMs);
                 if (playing) {
                     mp.start();
                 }
@@ -418,7 +652,12 @@ final class XMediaEditor {
 
     private void togglePlay() {
         playing = !playing;
-        play.setText(playing ? "❚❚" : "▶");
+        if (source.video) {
+            play.setText(playing ? "❚❚" : "▶");
+            play.setAlpha(playing ? 0.45f : 1f);
+        } else {
+            play.setText(getString(playing ? R.string.XModsMTPause : R.string.XModsMTPlayPart));
+        }
         if (prepared) {
             if (playing) {
                 player.start();
@@ -436,23 +675,22 @@ final class XMediaEditor {
             }
             if (prepared) {
                 long position = player.getCurrentPosition();
-                if (playing && position >= range.end) {
-                    seek(range.start);
+                if (playing && !scrubbing && position >= endMs) {
+                    seek(startMs);
                 }
-                range.setPosition(position);
+                if (timeline != null) {
+                    if (playing && !scrubbing) timeline.setProgress(position / (float) Math.max(1, source.durationMs));
+                } else if (range != null) {
+                    range.setPosition(position);
+                }
             }
             AndroidUtilities.runOnUIThread(this, 50);
         }
     };
 
     private void updateTime() {
-        long length = range.end - range.start;
-        String text = format(range.start) + " – " + format(range.end) + "  (" + format(length) + ")";
-        if (source.video && length > XMediaTransformer.ROUND_CHUNK_MS) {
-            int parts = XMediaTransformer.chunkCount(length);
-            text += "\n" + org.telegram.messenger.LocaleController.formatString(R.string.XModsMTSplittingRound, parts);
-        }
-        time.setText(text);
+        String text = format(startMs) + " — " + format(endMs) + "  ·  " + format(endMs - startMs);
+        time.setText(source.video ? text + " / 1:00.0" : text + " / " + format(source.durationMs));
     }
 
     private static String format(long ms) {
@@ -477,11 +715,9 @@ final class XMediaEditor {
         return view;
     }
 
-    private static void addTool(LinearLayout row, TextView view) {
-        row.addView(view, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 40));
-    }
-
     private static void mark(TextView view, boolean selected) {
-        view.setTextColor(selected ? Theme.getColor(Theme.key_featuredStickers_addButton) : 0xffffffff);
+        int background = selected ? accent() : 0x2effffff;
+        view.setTextColor(selected && AndroidUtilities.computePerceivedBrightness(accent()) >= 0.72f ? 0xff141418 : 0xffffffff);
+        view.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(17), background, background));
     }
 }

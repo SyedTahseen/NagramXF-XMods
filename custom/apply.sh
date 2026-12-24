@@ -776,7 +776,7 @@ patch_file(
             "once",
             "            if (options.getItemsCount() == 0) return false;\n\n"
             "            options.setGravity(Gravity.RIGHT).show();",
-            "            XMediaTransformer.addPhotoViewerOptions(options, isCurrentVideo);\n"
+            "            XMediaTransformer.addPhotoViewerOptions(options, isCurrentVideo, parentChatActivity);\n"
             "            if (options.getItemsCount() == 0) return false;\n\n"
             "            options.setGravity(Gravity.RIGHT).show();",
         ),
@@ -787,9 +787,6 @@ patch_file(
             "            if (videoEditedInfo != null) {",
             "            if (!replace && XMediaTransformer.handlePhotoViewerSend(this, imagesArrLocals, currentIndex, videoEditedInfo, parentChatActivity, currentAccount, notify, scheduleDate, scheduleRepeatPeriod)) {\n"
             "                doneButtonPressed = false;\n"
-            "                if (closePhotoAfterSelect) {\n"
-            "                    closePhoto(false, false);\n"
-            "                }\n"
             "                return;\n"
             "            }\n"
             "            doneButtonPressed = true;\n"
@@ -799,6 +796,9 @@ patch_file(
             "add xTriggerSend helper method",
             "once",
             "    private boolean canUseViewerForward(MessageObject messageObject, boolean noforwards) {",
+            "    public void xPause() {\n"
+            "        pauseVideoOrWeb();\n"
+            "    }\n\n"
             "    public void xTriggerSend() {\n"
             "        sendPressed(!AyuGhostController.getInstance(UserConfig.selectedAccount).isSendWithoutSound(), 0, 0);\n"
             "    }\n\n"
@@ -1505,6 +1505,42 @@ patch_file(
          r"""                    if (videoEditedInfo != null && (videoEditedInfo.notReadyYet || videoEditedInfo.xRoundMask)) {
                         thumb = videoEditedInfo.thumb;
 """),
+    ],
+)
+
+patch_file(
+    "TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlertPhotoLayout.java",
+    [
+        (
+            'import XMediaTransformer',
+            "once",
+            'import android.widget.TextView;',
+            'import android.widget.TextView;\nimport tw.nekomimi.nekogram.xmods.XMediaTransformer;',
+        ),
+        (
+            'header menu: add round items',
+            "once",
+            '        parentAlert.selectedMenuItem.setFitSubItems(true);\n',
+            '        XMediaTransformer.addHeaderItems(parentAlert.selectedMenuItem);\n        parentAlert.selectedMenuItem.setFitSubItems(true);\n',
+        ),
+        (
+            'header menu: show for videos',
+            "once",
+            '    public void onSelectedItemsCountChanged(int count) {\n',
+            '    public void onSelectedItemsCountChanged(int count) {\n        XMediaTransformer.updateHeaderItems(parentAlert.selectedMenuItem, selectedPhotos, parentAlert.getBaseFragment());\n',
+        ),
+        (
+            'header menu: hide with layout',
+            "once",
+            '    public void onHide() {\n        isHidden = true;\n',
+            '    public void onHide() {\n        isHidden = true;\n        XMediaTransformer.hideHeaderItems(parentAlert.selectedMenuItem);\n',
+        ),
+        (
+            'header menu: handle click',
+            "once",
+            '    public void onMenuItemClick(int id) {\n',
+            '    public void onMenuItemClick(int id) {\n        if (XMediaTransformer.onHeaderItem(id, parentAlert, this)) {\n            parentAlert.closeHeaderMenu();\n            return;\n        }\n',
+        ),
     ],
 )
 

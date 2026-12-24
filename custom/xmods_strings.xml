@@ -79,10 +79,10 @@
     <string name="xmodsMediaTransformerEnabledDesc">Hold Send on videos or audio to edit and send them as video notes or voice messages</string>
     <string name="XModsMediaTransformerSettings">Media Transformer Settings</string>
     <string name="XModsMTVoiceSection">Voice Conversion</string>
-    <string name="XModsMTSendAsRound">Send as round video</string>
-    <string name="XModsMTSendAsRoundBurn">Send as self-destructing round</string>
+    <string name="XModsMTSendAsRound">Send as video message</string>
+    <string name="XModsMTSendAsRoundBurn">Send with one view</string>
     <string name="XModsMTSendAsVoice">Send as voice message</string>
-    <string name="XModsMTSendAsVoiceBurn">Send as self-destructing voice</string>
+    <string name="XModsMTSendAsVoiceBurn">Send as one-time voice</string>
     <string name="XModsMTSplittingRound">Splitting video into %d round note(s)...</string>
     <string name="XModsMTCreatingVoice">Converting audio to voice message...</string>
     <string name="XModsMTDownloadingVoice">Downloading and converting audio...</string>
@@ -172,4 +172,14 @@
     <string name="XModsMTFlip">Flip</string>
     <string name="XModsMTMute">Mute</string>
     <string name="XModsMTOnce">View once</string>
+    <string name="XModsMTVideoTitle">Video message</string>
+    <string name="XModsMTVoiceTitle">Voice message</string>
+    <string name="XModsMTDragHint">Drag the circle, pinch to resize</string>
+    <string name="XModsMTMuted">Muted</string>
+    <string name="XModsMTSoundOn">Sound on</string>
+    <string name="XModsMTResolution">Resolution</string>
+    <string name="XModsMTPlayPart">▶  Play the selected part</string>
+    <string name="XModsMTPause">❚❚  Pause</string>
+    <string name="XModsMTPreparingRound">Preparing video message...</string>
+    <string name="XModsMTUploading">Uploading</string>
 </resources>
