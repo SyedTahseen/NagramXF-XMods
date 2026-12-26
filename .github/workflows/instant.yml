@@ -86,6 +86,12 @@ jobs:
           TG_APP_HASH: ${{ secrets.TELEGRAM_APP_HASH }}
         run: |
           echo "sdk.dir=${ANDROID_HOME}" >> local.properties
+          TG_APP_ID=$(printf '%s' "$TG_APP_ID" | tr -d '[:space:]')
+          TG_APP_HASH=$(printf '%s' "$TG_APP_HASH" | tr -d '[:space:]')
+          if [ -n "$TG_APP_ID$TG_APP_HASH" ]; then
+            [[ "$TG_APP_ID" =~ ^[0-9]+$ ]] || { echo "::error::TELEGRAM_APP_ID must be digits only"; exit 1; }
+            [[ "$TG_APP_HASH" =~ ^[0-9a-fA-F]{32}$ ]] || { echo "::error::TELEGRAM_APP_HASH must be 32 letters a-f and digits"; exit 1; }
+          fi
           if [ -n "$TG_APP_ID" ] && [ -n "$TG_APP_HASH" ]; then
             printf 'TELEGRAM_APP_ID=%s\nTELEGRAM_APP_HASH=%s\n' "$TG_APP_ID" "$TG_APP_HASH" >> local.properties
           else
@@ -118,6 +124,8 @@ jobs:
           KEYSTORE_PASS_SECRET: ${{ secrets.KEYSTORE_PASS }}
           ALIAS_NAME_SECRET: ${{ secrets.ALIAS_NAME }}
         run: |
+          TG_APP_ID=$(printf '%s' "$TG_APP_ID" | tr -d '[:space:]')
+          TG_APP_HASH=$(printf '%s' "$TG_APP_HASH" | tr -d '[:space:]')
           fail=0
           report() { echo "$1" | tee -a "$GITHUB_STEP_SUMMARY"; }
 
