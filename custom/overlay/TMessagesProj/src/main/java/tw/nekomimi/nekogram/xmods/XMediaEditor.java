@@ -51,7 +51,6 @@ import java.io.File;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/** Full screen editor with live preview for one video note or voice message. */
 final class XMediaEditor {
 
     static final class Result {
@@ -60,7 +59,6 @@ final class XMediaEditor {
         boolean once;
         boolean muted;
         int size;
-        /** Square region in the displayed (rotated and mirrored) frame; null for audio. */
         MediaController.CropState crop;
     }
 
@@ -71,7 +69,6 @@ final class XMediaEditor {
     static final class Source {
         String path;
         boolean video;
-        /** Displayed size, after the file's rotation metadata. */
         int width;
         int height;
         long durationMs;
@@ -79,9 +76,7 @@ final class XMediaEditor {
         long endMs = -1;
         boolean muted;
         boolean once;
-        /** Telegram allows view once only in private chats with people. */
         boolean allowOnce;
-        /** First frame, shown until the player draws. */
         Bitmap frame;
         MediaController.CropState crop;
     }
@@ -108,7 +103,6 @@ final class XMediaEditor {
     private TextView time;
     private TextView play;
 
-    // Crop, expressed in the displayed frame.
     private float centerX = 0.5f;
     private float centerY = 0.5f;
     private float zoom = 1f;
@@ -165,7 +159,6 @@ final class XMediaEditor {
         startMs = Math.max(0, source.startMs);
         endMs = source.endMs > 0 ? source.endMs : source.durationMs;
         if (source.video) {
-            // A single video note is limited to one minute
             endMs = Math.min(endMs, startMs + XMediaTransformer.ROUND_CHUNK_MS);
             playing = false;
         }
@@ -226,7 +219,6 @@ final class XMediaEditor {
         scroll.addView(column, new FrameLayout.LayoutParams(-1, -2));
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
 
-        // Same arrangement as Telegram's recorder: cancel on the left, view once next to the round send button
         TextView onceHint = label("", 13);
         onceHint.setPadding(dp(14), dp(6), dp(14), dp(6));
         onceHint.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(10), 0xff1c1c1e, 0xff1c1c1e));
@@ -270,7 +262,6 @@ final class XMediaEditor {
         });
         Window window = dialog.getWindow();
         if (window != null) {
-            // Same layer as the full screen photo viewer, so the editor opens above it
             window.setType(WindowManager.LayoutParams.LAST_APPLICATION_WINDOW);
             window.setBackgroundDrawable(new ColorDrawable(0));
             window.setLayout(-1, -1);
@@ -296,7 +287,6 @@ final class XMediaEditor {
         return AndroidUtilities.computePerceivedBrightness(color) < 0.6f ? ColorUtils.blendARGB(color, 0xffffffff, 0.35f) : color;
     }
 
-    /** Width and height: -1 match, -2 wrap, values under 100 are dp, larger values are pixels. */
     private static LinearLayout.LayoutParams row(int width, int height, int top, int bottom) {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                 width > 0 && width < 100 ? dp(width) : width, height > 0 && height < 100 ? dp(height) : height);
@@ -306,7 +296,6 @@ final class XMediaEditor {
         return params;
     }
 
-    /** Telegram's own animated "1" toggle from the voice recorder. */
     private View onceButton(TextView hint) {
         final CaptionContainerView.PeriodDrawable icon = new CaptionContainerView.PeriodDrawable();
         icon.onceMorph = true;
@@ -448,7 +437,6 @@ final class XMediaEditor {
             update.run();
         });
         mirror.setOnClickListener(v -> {
-            // Mirroring is applied before rotation, so negate the turn to flip the screen horizontally.
             mirrored = !mirrored;
             turn = (360 - turn) % 360;
             centerX = 1f - centerX;
@@ -572,7 +560,6 @@ final class XMediaEditor {
         texture.invalidate();
     }
 
-    /** Maps content of the given size onto a square of size out that shows the selected region. */
     static Matrix cropMatrix(float contentWidth, float contentHeight, float turnedWidth, float turnedHeight,
                              float side, float centerX, float centerY, int turn, boolean mirrored, float out) {
         Matrix m = new Matrix();
@@ -598,7 +585,6 @@ final class XMediaEditor {
         final ScaleGestureDetector scale = new ScaleGestureDetector(activity, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
             @Override
             public boolean onScale(@NonNull ScaleGestureDetector detector) {
-                // Spreading the fingers makes the circle bigger
                 zoom = Math.max(1f, Math.min(4f, zoom / detector.getScaleFactor()));
                 clamp();
                 applyTransform();
@@ -622,7 +608,6 @@ final class XMediaEditor {
         };
         view.setOnTouchListener((v, event) -> {
             scale.onTouchEvent(event);
-            // Average over the pointers so lifting one finger does not make the circle jump.
             int skip = event.getActionMasked() == MotionEvent.ACTION_POINTER_UP ? event.getActionIndex() : -1;
             float x = 0, y = 0;
             int count = 0;
@@ -730,7 +715,6 @@ final class XMediaEditor {
                 return;
             }
             if (prepared) {
-                // Stop sound when the app goes to the background, resume on return
                 boolean focused = dialog.getWindow() != null && dialog.getWindow().getDecorView().hasWindowFocus();
                 if (!focused && player.isPlaying()) {
                     player.pause();

@@ -68,7 +68,6 @@ public class XMediaTransformer {
     private static boolean pendingPhotoViewerOnce;
     private static long pendingPhotoViewerTs;
 
-    /** One video or audio file picked by the user. */
     private static final class Item {
         String path;
         MessageObject message;
@@ -80,11 +79,9 @@ public class XMediaTransformer {
         }
     }
 
-    /** Where to send, captured when the user picks the menu item. */
     private static final class Target {
         ChatActivity chat;
         int account;
-        /** The gallery sheet the video preview was opened from. */
         ChatAttachAlert viewerAlert;
         long dialogId;
         MessageObject reply;
@@ -138,7 +135,6 @@ public class XMediaTransformer {
         PhotoViewer.getInstance().xTriggerSend();
     }
 
-    /** Items in the three dot menu shown while videos are selected in the gallery. */
     public static void addHeaderItems(ActionBarMenuItem menu) {
         menu.addSubItem(MENU_ROUND, R.drawable.menu_videocall, LocaleController.getString(R.string.XModsMTSendAsRound));
         menu.addSubItem(MENU_ROUND_ONCE, R.drawable.msg_secret, LocaleController.getString(R.string.XModsMTSendAsRoundBurn));
@@ -232,7 +228,6 @@ public class XMediaTransformer {
         target.scheduleDate = scheduleDate;
         target.scheduleRepeatPeriod = scheduleRepeatPeriod;
         target.viewerAlert = viewer.getParentAlert();
-        // The viewer stays open underneath, so Cancel returns to it
         viewer.xPause();
         openRound(target, item, true, once);
         return true;
@@ -332,7 +327,6 @@ public class XMediaTransformer {
         }
     }
 
-    /** Closes the viewer and the gallery sheet once something is really being sent. */
     private static void closeHosts(Target target) {
         if (PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible()) {
             PhotoViewer.getInstance().closePhoto(false, false);
@@ -350,13 +344,11 @@ public class XMediaTransformer {
         alert.sent = true;
         ChatAttachAlertPhotoLayout photos = alert.getPhotoLayout();
         if (photos != null) {
-            // An open camera would swallow the dismiss call and leave the sheet on screen
             photos.closeCamera(false);
             photos.getSelectedPhotos().clear();
             photos.getSelectedPhotosOrder().clear();
         }
         alert.dismiss(true);
-        // If the normal close was ignored or never finished, remove the sheet outright
         AndroidUtilities.runOnUIThread(() -> {
             if (alert.isShowing()) {
                 alert.dismissForHostRecreation();
@@ -364,7 +356,6 @@ public class XMediaTransformer {
         }, 800);
     }
 
-    /** Same limits as the chat's own record button: group rights and the recipient's privacy setting. */
     private static boolean sendAllowed(ChatActivity chat, boolean video) {
         TLRPC.Chat group = chat.getCurrentChat();
         CharSequence error = null;
@@ -376,7 +367,6 @@ public class XMediaTransformer {
         if (error == null) {
             return true;
         }
-        // A toast stays visible above the viewer and the gallery sheet
         if (chat.getParentActivity() != null) {
             Toast.makeText(chat.getParentActivity(), error.toString(), Toast.LENGTH_LONG).show();
         }
@@ -389,7 +379,6 @@ public class XMediaTransformer {
     }
 
     private static void openRound(Target target, Item item, boolean edit, boolean once) {
-        // Own queue: the shared background queue can be busy with gallery work
         OPEN_QUEUE.execute(() -> {
             MediaMetadataRetriever retriever = new MediaMetadataRetriever();
             try {
@@ -443,7 +432,6 @@ public class XMediaTransformer {
         });
     }
 
-    /** Result for items sent without the editor: keep their gallery edits, otherwise center crop. */
     private static XMediaEditor.Result defaults(XMediaEditor.Source source, boolean once) {
         XMediaEditor.Result result = new XMediaEditor.Result();
         result.startMs = Math.max(0, source.startMs);
@@ -465,7 +453,6 @@ public class XMediaTransformer {
     }
 
     static int chunkCount(long lengthMs) {
-        // A tail shorter than one second is dropped instead of becoming its own note.
         return (int) Math.max(1, (lengthMs - 1000 + ROUND_CHUNK_MS) / ROUND_CHUNK_MS);
     }
 
@@ -515,7 +502,6 @@ public class XMediaTransformer {
                 info.cropState = result.crop;
                 info.thumb = createThumb(item.path, start, source, result.crop);
 
-                // prepareSendingVideo works on its own thread, so stagger parts to keep their order.
                 AndroidUtilities.runOnUIThread(() -> SendMessagesHelper.prepareSendingVideo(
                         AccountInstance.getInstance(target.account), item.path, info, null, null,
                         target.dialogId, target.reply, target.top, null, target.quote, null, ttl, null,
@@ -526,7 +512,6 @@ public class XMediaTransformer {
         });
     }
 
-    /** Cropped first frame, so the placeholder matches the note. Null falls back to the stock thumbnail. */
     private static Bitmap createThumb(String path, long timeMs, XMediaEditor.Source source, MediaController.CropState crop) {
         MediaMetadataRetriever retriever = new MediaMetadataRetriever();
         try {

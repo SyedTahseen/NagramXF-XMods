@@ -24,7 +24,6 @@ import org.telegram.ui.ActionBar.Theme;
 
 import java.util.ArrayList;
 
-/** Small floating card for slow preparation only. Once the message is in the chat, its bubble shows the progress. */
 final class XProgressCard implements NotificationCenter.NotificationCenterDelegate {
 
     private static final long SHOW_DELAY_MS = 700L;

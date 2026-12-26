@@ -1,5 +1,4 @@
 
-// ---- X-Mods fast test build: plugin + arm64 only, no R8 ----
 androidComponents {
     beforeVariants(selector().all()) { v ->
         if (!v.name.toLowerCase().contains('plugin')) v.enable = false

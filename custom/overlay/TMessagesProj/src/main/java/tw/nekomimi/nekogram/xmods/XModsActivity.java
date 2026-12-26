@@ -260,7 +260,6 @@ public class XModsActivity extends BaseNekoXSettingsActivity {
     @Override
     public void onFragmentDestroy() {
         super.onFragmentDestroy();
-        // Apply the account hiding switch to the side menu
         XHideAccounts.refresh();
     }
 }

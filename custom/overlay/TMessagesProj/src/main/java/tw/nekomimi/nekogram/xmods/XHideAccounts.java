@@ -12,10 +12,6 @@ import java.util.HashSet;
 
 import tw.nekomimi.nekogram.helpers.PasscodeHelper;
 
-/**
- * Hides the other accounts from the account lists. Long press the theme button in the side menu to
- * toggle. User ids are stored, so a new login that reuses an account slot is not hidden by mistake.
- */
 public final class XHideAccounts {
 
     private static final int HOLD_MS = 2000;
@@ -33,7 +29,6 @@ public final class XHideAccounts {
         return ids;
     }
 
-    /** The account in use is never hidden. */
     public static boolean isHidden(int account) {
         XModsConfig.ensureLoaded();
         if (!XModsConfig.hideAccountsEnabled.Bool() || account == UserConfig.selectedAccount) {
@@ -42,10 +37,6 @@ public final class XHideAccounts {
         return hiddenIds().contains(String.valueOf(UserConfig.getInstance(account).getClientUserId()));
     }
 
-    /**
-     * Called by the system long press. Toggles only if the button is still held at {@link #HOLD_MS}.
-     * Returns false when there is nothing to toggle, so the button keeps its usual long press.
-     */
     public static boolean onThemeButtonLongPress(View button) {
         XModsConfig.ensureLoaded();
         if (!XModsConfig.hideAccountsEnabled.Bool() || otherAccountIds().isEmpty()) {
@@ -67,7 +58,6 @@ public final class XHideAccounts {
             }
             return false;
         });
-        // No vibration until the full hold time has passed
         button.setHapticFeedbackEnabled(false);
         button.postDelayed(task, Math.max(0, HOLD_MS - ViewConfiguration.getLongPressTimeout()));
         return true;
@@ -100,7 +90,6 @@ public final class XHideAccounts {
         refresh();
     }
 
-    /** Rebuilds the side menu and other account lists. */
     public static void refresh() {
         NotificationCenter.getInstance(UserConfig.selectedAccount)
                 .postNotificationName(NotificationCenter.mainUserInfoChanged);

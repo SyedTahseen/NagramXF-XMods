@@ -5,7 +5,7 @@ TARGET_DIR="${1:-.}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 OVERLAY_DIR="${SCRIPT_DIR}/overlay"
 
-echo "[xmods] Applying X-Mods overlay to ${TARGET_DIR}..."
+echo "[NXF-Extended] Applying NXF-Extended overlay to ${TARGET_DIR}..."
 cp -rv "${OVERLAY_DIR}/TMessagesProj" "${TARGET_DIR}/"
 
 python3 - "${TARGET_DIR}" "${SCRIPT_DIR}" <<'PYEOF'
@@ -20,7 +20,7 @@ script_dir = sys.argv[2]
 old_xmods_xml = os.path.join(root, "TMessagesProj/src/main/res/values/xmods_strings.xml")
 if os.path.exists(old_xmods_xml):
     os.remove(old_xmods_xml)
-    print("[xmods] Removed standalone xmods_strings.xml")
+    print("[NXF-Extended] Removed standalone xmods_strings.xml")
 
 src_xmods_xml = os.path.join(script_dir, "xmods_strings.xml")
 with open(src_xmods_xml, "r", encoding="utf-8") as f:
@@ -28,7 +28,7 @@ with open(src_xmods_xml, "r", encoding="utf-8") as f:
 
 xmods_entries = [line.rstrip() for line in xmods_xml_text.splitlines() if "<string " in line]
 if not xmods_entries:
-    raise AssertionError("[xmods] No <string> entries found in xmods_strings.xml")
+    raise AssertionError("[NXF-Extended] No <string> entries found in xmods_strings.xml")
 
 block = "\n".join(xmods_entries)
 
@@ -40,7 +40,7 @@ for entry in xmods_entries:
     name = re.search(r'name="([^"]+)"', entry).group(1)
     naxf_src = re.sub(r'^[ \t]*<string name="%s">.*?</string>\n' % re.escape(name), "", naxf_src, flags=re.M)
 if "</resources>" not in naxf_src:
-    raise AssertionError("[xmods] Missing </resources> in strings_naxf.xml")
+    raise AssertionError("[NXF-Extended] Missing </resources> in strings_naxf.xml")
 naxf_src = naxf_src.replace("</resources>", block + "\n</resources>", 1)
 
 with open(naxf_path, "w", encoding="utf-8") as f:
@@ -55,8 +55,8 @@ for el in merged_root.findall("string"):
         dups.append(nm)
     seen.add(nm)
 if dups:
-    raise AssertionError(f"[xmods] Duplicate string names in strings_naxf.xml: {dups}")
-print(f"[xmods] Injected {len(xmods_entries)} strings into strings_naxf.xml")
+    raise AssertionError(f"[NXF-Extended] Duplicate string names in strings_naxf.xml: {dups}")
+print(f"[NXF-Extended] Injected {len(xmods_entries)} strings into strings_naxf.xml")
 
 
 def patch_file(rel_path, operations):
@@ -67,32 +67,32 @@ def patch_file(rel_path, operations):
     for desc, mode, anchor, replacement in operations:
         if mode == "once":
             if replacement in src:
-                print(f"[xmods] already applied ({rel_path}): {desc}")
+                print(f"[NXF-Extended] already applied ({rel_path}): {desc}")
                 continue
             count = src.count(anchor)
             if count != 1:
                 raise AssertionError(
-                    f"[xmods] Anchor count={count} (expected 1) in {rel_path} for '{desc}':\n{anchor}"
+                    f"[NXF-Extended] Anchor count={count} (expected 1) in {rel_path} for '{desc}':\n{anchor}"
                 )
             src = src.replace(anchor, replacement, 1)
         elif mode == "replace_exact":
             if replacement in src:
-                print(f"[xmods] already applied ({rel_path}): {desc}")
+                print(f"[NXF-Extended] already applied ({rel_path}): {desc}")
                 continue
             count = src.count(anchor)
             if count != 1:
                 raise AssertionError(
-                    f"[xmods] Anchor count={count} (expected 1) in {rel_path} for '{desc}':\n{anchor}"
+                    f"[NXF-Extended] Anchor count={count} (expected 1) in {rel_path} for '{desc}':\n{anchor}"
                 )
             src = src.replace(anchor, replacement, 1)
         elif mode == "all":
             if replacement in src and anchor not in src:
-                print(f"[xmods] already applied ({rel_path}): {desc}")
+                print(f"[NXF-Extended] already applied ({rel_path}): {desc}")
                 continue
             count = src.count(anchor)
             if count < 1:
                 raise AssertionError(
-                    f"[xmods] Anchor count={count} (expected >= 1) in {rel_path} for '{desc}':\n{anchor}"
+                    f"[NXF-Extended] Anchor count={count} (expected >= 1) in {rel_path} for '{desc}':\n{anchor}"
                 )
             src = src.replace(anchor, replacement)
         else:
@@ -100,7 +100,7 @@ def patch_file(rel_path, operations):
 
     with open(full_path, "w", encoding="utf-8") as f:
         f.write(src)
-    print(f"[xmods] Patched {rel_path}")
+    print(f"[NXF-Extended] Patched {rel_path}")
 
 
 patch_file(
@@ -149,7 +149,7 @@ patch_file(
     "TMessagesProj/src/main/java/tw/nekomimi/nekogram/helpers/SettingsHelper.java",
     [
         (
-            "import X-Mods activities",
+            "import NXF-Extended activities",
             "once",
             "import tw.nekomimi.nekogram.filters.RegexFiltersSettingActivity;",
             "import tw.nekomimi.nekogram.filters.RegexFiltersSettingActivity;\n"
@@ -182,7 +182,7 @@ patch_file(
             "                case \"translator\":",
         ),
         (
-            "add XMods pages to search array",
+            "add Extended pages to search array",
             "once",
             "                new NekoTranslatorSettingsActivity(),\n"
             "                // 子设置页：入口行已在父页面可搜，这里只补充索引其内部选项。\n"
@@ -614,7 +614,7 @@ patch_file(
     "TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java",
     [
         (
-            "import X-Mods helpers",
+            "import NXF-Extended helpers",
             "once",
             "import tw.nekomimi.nekogram.NekoConfig;",
             "import tw.nekomimi.nekogram.NekoConfig;\n"
@@ -1724,5 +1724,5 @@ patch_file(
     ],
 )
 
-print("[xmods] All X-Mods source patches applied cleanly.")
+print("[NXF-Extended] All NXF-Extended source patches applied cleanly.")
 PYEOF

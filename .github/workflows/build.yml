@@ -1,4 +1,4 @@
-name: NagramXF X-Mods Official Release Build
+name: NXF-Extended Official Release Build
 
 on:
   schedule:
@@ -10,7 +10,7 @@ on:
         required: false
         default: ''
       force_rebuild:
-        description: 'Rebuild even if xmods-<tag> release already exists'
+        description: 'Rebuild even if nxf-extended-<tag> release already exists'
         type: boolean
         required: false
         default: false
@@ -48,7 +48,7 @@ jobs:
           fi
           UPSTREAM_TAG=$(echo "${REL_JSON}" | python3 -c "import sys,json; print(json.load(sys.stdin)['tag_name'])")
           UPSTREAM_NAME=$(echo "${REL_JSON}" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('name') or d['tag_name'])")
-          XMODS_TAG="xmods-${UPSTREAM_TAG}"
+          XMODS_TAG="nxf-extended-${UPSTREAM_TAG}"
 
           echo "upstream_tag=${UPSTREAM_TAG}" >> "$GITHUB_OUTPUT"
           echo "upstream_name=${UPSTREAM_NAME}" >> "$GITHUB_OUTPUT"
@@ -87,12 +87,12 @@ jobs:
           submodules: recursive
           path: upstream
 
-      - name: Checkout X-Mods overlay
+      - name: Checkout NXF-Extended overlay
         uses: actions/checkout@v4
         with:
           path: overlay-repo
 
-      - name: Apply X-Mods native patch
+      - name: Apply NXF-Extended native patch
         run: |
           chmod +x overlay-repo/custom/apply.sh
           bash overlay-repo/custom/apply.sh upstream
@@ -170,7 +170,7 @@ jobs:
               -alias "${FALLBACK_ALIAS}" \
               -keyalg RSA -keysize 2048 -validity 10000 \
               -storepass "${FALLBACK_PASS}" -keypass "${FALLBACK_PASS}" \
-              -dname "CN=NagramXF X-Mods, OU=X-Mods, O=XMods, L=Unknown, S=Unknown, C=US"
+              -dname "CN=NXF-Extended, OU=NXF-Extended, O=NXF-Extended, L=Unknown, S=Unknown, C=US"
             echo "KEYSTORE_PASS=${FALLBACK_PASS}" >> local.properties
             echo "ALIAS_NAME=${FALLBACK_ALIAS}" >> local.properties
             echo "ALIAS_PASS=${FALLBACK_PASS}" >> local.properties
@@ -195,7 +195,6 @@ jobs:
           fail=0
           report() { echo "$1" | tee -a "$GITHUB_STEP_SUMMARY"; }
 
-          # Values compiled into the app (never printed)
           cfg=$(grep -rl --include=BuildConfig.java "int APP_ID = " upstream/TMessagesProj/build || true)
           if [ -z "$TG_APP_ID" ] || [ -z "$TG_APP_HASH" ]; then
             report "WARNING: app ID / hash secrets are not set, this build uses the default ID"
@@ -211,7 +210,6 @@ jobs:
             done
           fi
 
-          # Certificate of each APK compared with the certificate of your keystore
           if [ -z "$KEYSTORE_B64" ]; then
             report "WARNING: KEYSTORE_BASE64 is not set, this build is NOT signed with your key"
           else
@@ -241,7 +239,7 @@ jobs:
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: nagramxf-xmods-${{ needs.check-upstream.outputs.upstream_tag }}
+          name: nxf-extended-${{ needs.check-upstream.outputs.upstream_tag }}
           path: dist-apks/*.apk
           if-no-files-found: error
 
@@ -266,11 +264,11 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.check-upstream.outputs.xmods_tag }}
-          name: "NagramXF X-Mods (${{ needs.check-upstream.outputs.upstream_name }})"
+          name: "NXF-Extended (${{ needs.check-upstream.outputs.upstream_name }})"
           body: |
-            Automated **NagramXF X-Mods** build synced from official upstream release **${{ needs.check-upstream.outputs.upstream_name }}** (`${{ needs.check-upstream.outputs.upstream_tag }}`).
+            Automated **NXF-Extended** build synced from official upstream release **${{ needs.check-upstream.outputs.upstream_name }}** (`${{ needs.check-upstream.outputs.upstream_tag }}`).
 
-            ### Native X-Mods included in N-Settings → X-Mods:
+            ### Features included in N-Settings → Extended:
             - Add to Folder in All Tabs
             - Classic Stories Header
             - No Calls Blocker (Private, Group Calls, Hide Icons, Allow Outgoing toggle)

@@ -1,4 +1,4 @@
-name: X-Mods Fast Test (arm64 plugin)
+name: NXF-Extended Fast Test (arm64 plugin)
 
 on:
   push:
@@ -71,7 +71,7 @@ jobs:
         with:
           python-version: '3.11.9'
           cache: pip
-          cache-dependency-path: overlay-repo/.github/workflows/xmods-test.yml
+          cache-dependency-path: overlay-repo/.github/workflows/instant.yml
 
       - run: pip install Cython==3.0.11
 
@@ -121,7 +121,6 @@ jobs:
           fail=0
           report() { echo "$1" | tee -a "$GITHUB_STEP_SUMMARY"; }
 
-          # Values compiled into the app (never printed)
           cfg=$(grep -rl --include=BuildConfig.java "int APP_ID = " upstream/TMessagesProj/build || true)
           if [ -z "$TG_APP_ID" ] || [ -z "$TG_APP_HASH" ]; then
             report "WARNING: app ID / hash secrets are not set, this build uses the default ID"
@@ -137,7 +136,6 @@ jobs:
             done
           fi
 
-          # Certificate of each APK compared with the certificate of your keystore
           if [ -z "$KEYSTORE_B64" ]; then
             report "WARNING: KEYSTORE_BASE64 is not set, this build is NOT signed with your key"
           else

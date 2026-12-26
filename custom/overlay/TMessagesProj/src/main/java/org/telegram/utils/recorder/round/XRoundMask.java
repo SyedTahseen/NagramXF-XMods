@@ -6,10 +6,6 @@ import android.util.Size;
 
 import org.telegram.messenger.FileLog;
 
-/**
- * Draws Telegram's video note mask (blurred corners and watermarks) over a frame that
- * MediaCodecVideoConvertor has already rendered. Must be used on the converter's GL thread.
- */
 public final class XRoundMask {
 
     private final int size;
@@ -44,7 +40,6 @@ public final class XRoundMask {
             GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture);
             GLES20.glCopyTexSubImage2D(GLES20.GL_TEXTURE_2D, 0, 0, 0, 0, 0, size, size);
-            // The offset keeps the first frame's timestamp non-zero for the temporal blur history.
             renderer.render(texture, identity, timeNs + 1_000_000_000L, size, size);
         } catch (Exception e) {
             failed = true;
@@ -56,7 +51,6 @@ public final class XRoundMask {
         }
         GLES20.glUseProgram(program[0]);
         GLES20.glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
-        // TextureRenderer only sets this function when it enables blending, so restore it.
         GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA);
         if (blend) {
             GLES20.glEnable(GLES20.GL_BLEND);

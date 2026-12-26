@@ -58,7 +58,6 @@ public class XUserInfoSaver {
         }
     }
 
-    // Must be called while holding LOCK. Several changes in a row share one write.
     private static void scheduleSaveLocked() {
         if (!savePending) {
             savePending = true;

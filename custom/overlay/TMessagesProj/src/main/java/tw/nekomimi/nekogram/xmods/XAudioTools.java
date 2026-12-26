@@ -25,7 +25,6 @@ final class XAudioTools {
 
     private XAudioTools() {}
 
-    /** Loudness per bin in 0..1, or null if the file cannot be decoded. */
     static float[] peaks(String path, long durationUs, int bins, AtomicBoolean canceled) {
         final double[] sum = new double[bins];
         final int[] count = new int[bins];
@@ -48,12 +47,6 @@ final class XAudioTools {
         return result;
     }
 
-    /**
-     * Encodes [startUs, endUs) as an Ogg Opus voice file. Runs on MediaController's record queue
-     * because the native encoder is shared with the microphone recorder.
-     *
-     * @return duration in seconds, or -1 on failure
-     */
     static double toOpus(MediaController mc, String path, File output, long startUs, long endUs) {
         if (mc.xStartRecord(output.getAbsolutePath(), RATE) == 0) {
             return -1;
@@ -82,7 +75,6 @@ final class XAudioTools {
         return ok && written[0] > 0 ? written[0] / (double) RATE : -1;
     }
 
-    /** Decodes the first audio track as 48 kHz mono. */
     private static boolean decode(String path, long startUs, long endUs, AtomicBoolean canceled, Sink sink) {
         MediaExtractor extractor = new MediaExtractor();
         MediaCodec decoder = null;
@@ -108,7 +100,6 @@ final class XAudioTools {
             int rate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE);
             int channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
             boolean floatPcm = false;
-            // Linear resampler state, carried across buffers so that no samples drift.
             double position = 0;
             float previous = 0;
             MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
