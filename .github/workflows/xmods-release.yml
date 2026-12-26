@@ -139,8 +139,15 @@ jobs:
           KEYSTORE_PASS_SECRET: ${{ secrets.KEYSTORE_PASS }}
           ALIAS_NAME_SECRET: ${{ secrets.ALIAS_NAME }}
           ALIAS_PASS_SECRET: ${{ secrets.ALIAS_PASS }}
+          TG_APP_ID: ${{ secrets.TELEGRAM_APP_ID }}
+          TG_APP_HASH: ${{ secrets.TELEGRAM_APP_HASH }}
         run: |
           echo "sdk.dir=${ANDROID_HOME}" >> local.properties
+          if [ -n "$TG_APP_ID" ] && [ -n "$TG_APP_HASH" ]; then
+            printf 'TELEGRAM_APP_ID=%s\nTELEGRAM_APP_HASH=%s\n' "$TG_APP_ID" "$TG_APP_HASH" >> local.properties
+          else
+            echo "::warning::TELEGRAM_APP_ID / TELEGRAM_APP_HASH secrets are not set, building with the default app ID"
+          fi
           MEMORY_KB=$(awk '/MemTotal/ {print $2}' /proc/meminfo)
           MEMORY_GB=$((MEMORY_KB / 1024 / 1024))
           if [ $MEMORY_GB -ge 12 ]; then
@@ -176,6 +183,54 @@ jobs:
           export BUILD_TIMESTAMP=$(date +%s)
           export COMMIT_ID="${GITHUB_SHA}"
           ./gradlew :TMessagesProj:assembleRelease --build-cache
+
+      - name: Verify app ID, hash and signing key
+        env:
+          TG_APP_ID: ${{ secrets.TELEGRAM_APP_ID }}
+          TG_APP_HASH: ${{ secrets.TELEGRAM_APP_HASH }}
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASS_SECRET: ${{ secrets.KEYSTORE_PASS }}
+          ALIAS_NAME_SECRET: ${{ secrets.ALIAS_NAME }}
+        run: |
+          fail=0
+          report() { echo "$1" | tee -a "$GITHUB_STEP_SUMMARY"; }
+
+          # Values compiled into the app (never printed)
+          cfg=$(grep -rl --include=BuildConfig.java "int APP_ID = " upstream/TMessagesProj/build || true)
+          if [ -z "$TG_APP_ID" ] || [ -z "$TG_APP_HASH" ]; then
+            report "WARNING: app ID / hash secrets are not set, this build uses the default ID"
+          elif [ -z "$cfg" ]; then
+            report "FAILED: could not find BuildConfig.java to check the app ID"; fail=1
+          else
+            for f in $cfg; do
+              if grep -qF "int APP_ID = ${TG_APP_ID};" "$f" && grep -qF "APP_HASH = \"${TG_APP_HASH}\";" "$f"; then
+                report "OK: your app ID and hash are compiled in"
+              else
+                report "FAILED: the build does not contain your app ID and hash"; fail=1
+              fi
+            done
+          fi
+
+          # Certificate of each APK compared with the certificate of your keystore
+          if [ -z "$KEYSTORE_B64" ]; then
+            report "WARNING: KEYSTORE_BASE64 is not set, this build is NOT signed with your key"
+          else
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/check.keystore"
+            want=$(keytool -exportcert -keystore "$RUNNER_TEMP/check.keystore" -storepass "$KEYSTORE_PASS_SECRET" -alias "$ALIAS_NAME_SECRET" | sha256sum | cut -d' ' -f1)
+            rm -f "$RUNNER_TEMP/check.keystore"
+            signer=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+            apks=$(find upstream/TMessagesProj/build/outputs/apk -name '*.apk')
+            [ -n "$apks" ] || { report "FAILED: no APK found"; fail=1; }
+            for apk in $apks; do
+              got=$("$signer" verify --print-certs "$apk" | grep -m1 "certificate SHA-256 digest:" | awk '{print $NF}')
+              if [ "$got" = "$want" ]; then
+                report "OK: $(basename "$apk") is signed with your key ($got)"
+              else
+                report "FAILED: $(basename "$apk") is signed with a different key ($got)"; fail=1
+              fi
+            done
+          fi
+          exit $fail
 
       - name: Collect Built APKs
         run: |
