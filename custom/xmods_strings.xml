@@ -182,4 +182,6 @@
     <string name="XModsMTPause">❚❚  Pause</string>
     <string name="XModsMTPreparingRound">Preparing video message...</string>
     <string name="XModsMTUploading">Uploading</string>
+    <string name="xmodsHideAccounts">Hide other accounts</string>
+    <string name="xmodsHideAccountsDesc">Long press the theme button in the side menu</string>
 </resources>

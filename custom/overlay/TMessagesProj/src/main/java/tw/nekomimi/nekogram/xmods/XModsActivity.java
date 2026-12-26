@@ -43,6 +43,7 @@ public class XModsActivity extends BaseNekoXSettingsActivity {
     private final AbstractConfigCell addToFolderAllTabsRow = cellGroup.appendCell(new ConfigCellTextCheck(XModsConfig.addToFolderAllTabs, getString(R.string.xmodsAddToFolderAllTabsDesc)));
     private final AbstractConfigCell classicStoriesHeaderRow = cellGroup.appendCell(new ConfigCellTextCheck(XModsConfig.classicStoriesHeader, getString(R.string.xmodsClassicStoriesHeaderDesc)));
     private final AbstractConfigCell msgsDeleterEnabledRow = cellGroup.appendCell(new ConfigCellTextCheck(XModsConfig.msgsDeleterEnabled, getString(R.string.xmodsMsgsDeleterEnabledDesc)));
+    private final AbstractConfigCell hideAccountsRow = cellGroup.appendCell(new ConfigCellTextCheck(XModsConfig.hideAccountsEnabled, getString(R.string.xmodsHideAccountsDesc)));
     private final AbstractConfigCell dividerGeneral = cellGroup.appendCell(new ConfigCellDivider());
 
     private final AbstractConfigCell headerContacts = cellGroup.appendCell(new ConfigCellHeader(getString(R.string.XModsSectionContacts)));
@@ -254,5 +255,12 @@ public class XModsActivity extends BaseNekoXSettingsActivity {
                 }
             }
         }
+    }
+
+    @Override
+    public void onFragmentDestroy() {
+        super.onFragmentDestroy();
+        // Apply the account hiding switch to the side menu
+        XHideAccounts.refresh();
     }
 }

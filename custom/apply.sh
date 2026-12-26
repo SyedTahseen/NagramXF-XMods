@@ -1544,5 +1544,185 @@ patch_file(
     ],
 )
 
+patch_file(
+    "TMessagesProj/src/main/java/org/telegram/ui/Adapters/DrawerLayoutAdapter.java",
+    [
+        (
+            'import XHideAccounts',
+            "once",
+            'package org.telegram.ui.Adapters;\n',
+            'package org.telegram.ui.Adapters;\n\nimport tw.nekomimi.nekogram.xmods.XHideAccounts;\n',
+        ),
+        (
+            'hide accounts: account list',
+            "once",
+            'if (PasscodeHelper.isAccountHidden(a)) continue;',
+            'if (PasscodeHelper.isAccountHidden(a) || XHideAccounts.isHidden(a)) continue;',
+        ),
+    ],
+)
+
+patch_file(
+    "TMessagesProj/src/main/java/org/telegram/ui/MainTabsActivity.java",
+    [
+        (
+            'import XHideAccounts',
+            "once",
+            'package org.telegram.ui;\n',
+            'package org.telegram.ui;\n\nimport tw.nekomimi.nekogram.xmods.XHideAccounts;\n',
+        ),
+        (
+            'hide accounts: account list',
+            "once",
+            'if (PasscodeHelper.isAccountHidden(a)) continue;',
+            'if (PasscodeHelper.isAccountHidden(a) || XHideAccounts.isHidden(a)) continue;',
+        ),
+    ],
+)
+
+patch_file(
+    "TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java",
+    [
+        (
+            'import XHideAccounts',
+            "once",
+            'package org.telegram.ui;\n',
+            'package org.telegram.ui;\n\nimport tw.nekomimi.nekogram.xmods.XHideAccounts;\n',
+        ),
+        (
+            'hide accounts: account list',
+            "once",
+            'if (PasscodeHelper.isAccountHidden(a)) continue;',
+            'if (PasscodeHelper.isAccountHidden(a) || XHideAccounts.isHidden(a)) continue;',
+        ),
+    ],
+)
+
+patch_file(
+    "TMessagesProj/src/main/java/org/telegram/ui/UserInfoActivity.java",
+    [
+        (
+            'import XHideAccounts',
+            "once",
+            'package org.telegram.ui;\n',
+            'package org.telegram.ui;\n\nimport tw.nekomimi.nekogram.xmods.XHideAccounts;\n',
+        ),
+        (
+            'hide accounts: account list',
+            "once",
+            'if (PasscodeHelper.isAccountHidden(a)) continue;',
+            'if (PasscodeHelper.isAccountHidden(a) || XHideAccounts.isHidden(a)) continue;',
+        ),
+    ],
+)
+
+patch_file(
+    "TMessagesProj/src/main/java/org/telegram/ui/Components/AlertsCreator.java",
+    [
+        (
+            'import XHideAccounts',
+            "once",
+            'package org.telegram.ui.Components;\n',
+            'package org.telegram.ui.Components;\n\nimport tw.nekomimi.nekogram.xmods.XHideAccounts;\n',
+        ),
+        (
+            'hide accounts: account list',
+            "once",
+            'if (PasscodeHelper.isAccountHidden(a)) continue;',
+            'if (PasscodeHelper.isAccountHidden(a) || XHideAccounts.isHidden(a)) continue;',
+        ),
+    ],
+)
+
+patch_file(
+    "TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java",
+    [
+        (
+            'import XHideAccounts',
+            "once",
+            'package org.telegram.ui;\n',
+            'package org.telegram.ui;\n\nimport tw.nekomimi.nekogram.xmods.XHideAccounts;\n',
+        ),
+        (
+            'hide accounts: account picker',
+            "once",
+            '            if (UserConfig.getInstance(a).isClientActivated()) {\n                accountNumbers.add(a);',
+            '            if (XHideAccounts.isHidden(a)) continue;\n            if (UserConfig.getInstance(a).isClientActivated()) {\n                accountNumbers.add(a);',
+        ),
+    ],
+)
+
+patch_file(
+    "TMessagesProj/src/main/java/org/telegram/ui/OAuthSheet.java",
+    [
+        (
+            'import XHideAccounts',
+            "once",
+            'package org.telegram.ui;\n',
+            'package org.telegram.ui;\n\nimport tw.nekomimi.nekogram.xmods.XHideAccounts;\n',
+        ),
+        (
+            'hide accounts: account picker',
+            "once",
+            '            if (UserConfig.getInstance(a).isClientActivated() && ConnectionsManager.getInstance(a).isTestBackend() == testBackend) {\n',
+            '            if (XHideAccounts.isHidden(a)) continue;\n            if (UserConfig.getInstance(a).isClientActivated() && ConnectionsManager.getInstance(a).isTestBackend() == testBackend) {\n',
+        ),
+    ],
+)
+
+patch_file(
+    "TMessagesProj/src/main/java/org/telegram/ui/WearAuthSheet.java",
+    [
+        (
+            'import XHideAccounts',
+            "once",
+            'package org.telegram.ui;\n',
+            'package org.telegram.ui;\n\nimport tw.nekomimi.nekogram.xmods.XHideAccounts;\n',
+        ),
+        (
+            'hide accounts: account picker',
+            "once",
+            '            if (UserConfig.getInstance(a).isClientActivated()) {\n',
+            '            if (XHideAccounts.isHidden(a)) continue;\n            if (UserConfig.getInstance(a).isClientActivated()) {\n',
+        ),
+    ],
+)
+
+patch_file(
+    "TMessagesProj/src/main/java/tw/nekomimi/nekogram/ChatHistoryActivity.java",
+    [
+        (
+            'import XHideAccounts',
+            "once",
+            'package tw.nekomimi.nekogram;\n',
+            'package tw.nekomimi.nekogram;\n\nimport tw.nekomimi.nekogram.xmods.XHideAccounts;\n',
+        ),
+        (
+            'hide accounts: history account list',
+            "all",
+            '!PasscodeHelper.isAccountHidden(i)) {',
+            '!PasscodeHelper.isAccountHidden(i) && !XHideAccounts.isHidden(i)) {',
+        ),
+    ],
+)
+
+patch_file(
+    "TMessagesProj/src/main/java/org/telegram/ui/Cells/DrawerProfileCell.java",
+    [
+        (
+            'import XHideAccounts',
+            "once",
+            'package org.telegram.ui.Cells;\n',
+            'package org.telegram.ui.Cells;\n\nimport tw.nekomimi.nekogram.xmods.XHideAccounts;\n',
+        ),
+        (
+            'hide accounts: theme button long press',
+            "once",
+            '        darkThemeBackgroundView.setOnLongClickListener(e -> {\n',
+            '        darkThemeBackgroundView.setOnLongClickListener(e -> {\n            if (XHideAccounts.toggle()) {\n                return true;\n            }\n',
+        ),
+    ],
+)
+
 print("[xmods] All X-Mods source patches applied cleanly.")
 PYEOF

@@ -86,6 +86,9 @@ public class XModsConfig {
     public static final XConfigItem deletedDialogsHideInForward = add("xmodsDeletedDialogsHideInForward", configTypeBool, true);
     public static final XConfigItem deletedDialogsConfirmForward = add("xmodsDeletedDialogsConfirmForward", configTypeBool, true);
 
+    public static final XConfigItem hideAccountsEnabled = add("xmodsHideAccounts", configTypeBool, true);
+    public static final XConfigItem hiddenAccountIds = add("xmodsHiddenAccountIds", configTypeString, "");
+
     static {
         load();
     }
