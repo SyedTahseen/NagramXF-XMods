@@ -48,6 +48,8 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class XMediaTransformer {
 
@@ -59,6 +61,8 @@ public class XMediaTransformer {
 
     private static final int MENU_ROUND = 19910;
     private static final int MENU_ROUND_ONCE = 19911;
+
+    private static final ExecutorService OPEN_QUEUE = Executors.newSingleThreadExecutor();
 
     private static boolean pendingPhotoViewerRound;
     private static boolean pendingPhotoViewerOnce;
@@ -92,6 +96,7 @@ public class XMediaTransformer {
         boolean notify = true;
         int scheduleDate;
         int scheduleRepeatPeriod;
+        int queuedParts;
 
         static Target of(ChatActivity chat, int account, long effectId) {
             Target target = new Target();
@@ -116,7 +121,8 @@ public class XMediaTransformer {
     }
 
     public static void addPhotoViewerOptions(ItemOptions options, boolean isCurrentVideo, ChatActivity chat) {
-        if (options == null || !isCurrentVideo || chat == null || !XModsConfig.mediaTransformerEnabled.Bool()) {
+        if (options == null || !isCurrentVideo || chat == null || !XModsConfig.mediaTransformerEnabled.Bool()
+                || chat.getChatMode() == ChatActivity.MODE_SCHEDULED) {
             return;
         }
         options.add(R.drawable.menu_videocall, LocaleController.getString(R.string.XModsMTSendAsRound), () -> triggerViewer(false));
@@ -383,8 +389,8 @@ public class XMediaTransformer {
     }
 
     private static void openRound(Target target, Item item, boolean edit, boolean once) {
-        // Own thread: the shared background queue can be busy with gallery work
-        new Thread(() -> {
+        // Own queue: the shared background queue can be busy with gallery work
+        OPEN_QUEUE.execute(() -> {
             MediaMetadataRetriever retriever = new MediaMetadataRetriever();
             try {
                 retriever.setDataSource(item.path);
@@ -434,7 +440,7 @@ public class XMediaTransformer {
                     retriever.release();
                 } catch (Exception ignored) {}
             }
-        }).start();
+        });
     }
 
     /** Result for items sent without the editor: keep their gallery edits, otherwise center crop. */
@@ -515,7 +521,7 @@ public class XMediaTransformer {
                         target.dialogId, target.reply, target.top, null, target.quote, null, ttl, null,
                         target.notify, target.scheduleDate, target.scheduleRepeatPeriod, false, false, null,
                         target.chatArgs, target.effectId, 0L, target.monoForumPeer, null
-                ), i * CHUNK_STAGGER_MS);
+                ), target.queuedParts++ * CHUNK_STAGGER_MS);
             }
         });
     }
