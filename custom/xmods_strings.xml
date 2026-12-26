@@ -183,5 +183,5 @@
     <string name="XModsMTPreparingRound">Preparing video message...</string>
     <string name="XModsMTUploading">Uploading</string>
     <string name="xmodsHideAccounts">Hide other accounts</string>
-    <string name="xmodsHideAccountsDesc">Long press the theme button in the side menu</string>
+    <string name="xmodsHideAccountsDesc">Hold the theme button in the side menu for 2 seconds</string>
 </resources>

@@ -1719,7 +1719,7 @@ patch_file(
             'hide accounts: theme button long press',
             "once",
             '        darkThemeBackgroundView.setOnLongClickListener(e -> {\n',
-            '        darkThemeBackgroundView.setOnLongClickListener(e -> {\n            if (XHideAccounts.toggle()) {\n                return true;\n            }\n',
+            '        darkThemeBackgroundView.setOnLongClickListener(e -> {\n            if (XHideAccounts.onThemeButtonLongPress(e)) {\n                return true;\n            }\n',
         ),
     ],
 )
